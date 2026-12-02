@@ -121,6 +121,16 @@ async def test_idle_session_cannot_refresh(admin, db) -> None:
     assert (await admin.get(f"{API}/me")).status_code == 401
 
 
+async def test_failed_refresh_clears_cookies(client) -> None:
+    client.cookies.set("arkiRefreshToken", "not-a-real-token", path="/api/v1/public/auth")
+    res = await client.post(f"{API}/public/auth/refresh")
+    assert res.status_code == 401
+    assert res.json()["code"] == "SESSION_EXPIRED"
+    cleared = res.headers.get_list("set-cookie")
+    assert any(c.startswith("arkiAccessToken=") and "Max-Age=0" in c for c in cleared)
+    assert any(c.startswith("arkiRefreshToken=") and "Max-Age=0" in c for c in cleared)
+
+
 async def test_logout_ends_the_session(admin) -> None:
     assert (await admin.post(f"{API}/public/auth/logout")).status_code == 204
     assert (await admin.get(f"{API}/me")).status_code == 401
@@ -200,6 +210,7 @@ async def test_expired_role_assignment_grants_nothing(admin, db) -> None:
     async with make_client() as c:
         body = await login(c, "temp@example.com", STAFF_PASSWORD)
         assert body["user"]["permissions"] == []
+        assert body["user"]["roles"] == []  # an expired role is not shown either
     assert user["id"]
 
 

@@ -7,9 +7,11 @@ map models to response schemas. Every non-public route has `require_permission(.
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
+from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.core.deps import ACCESS_COOKIE, DB, REFRESH_COOKIE, Current, CurrentUser, read_access_token
+from app.core.errors import AppError
 from app.core.pagination import Page, PageParams, page_params
 from app.core.permissions import require_permission
 from app.core.security import decode_access_token
@@ -129,13 +131,21 @@ async def login(body: LoginRequest, request: Request, response: Response, db: DB
 
 
 @auth.post("/refresh", response_model=RefreshResponse)
-async def refresh(request: Request, response: Response, db: DB) -> RefreshResponse:
-    """Rotate the refresh cookie and issue a new access cookie. Error: SESSION_EXPIRED (401)."""
+async def refresh(request: Request, response: Response, db: DB) -> RefreshResponse | JSONResponse:
+    """Rotate the refresh cookie and issue a new access cookie.
+
+    Error: SESSION_EXPIRED (401), and both cookies are cleared.
+    """
     try:
         tokens = await service.refresh(db, request.cookies.get(REFRESH_COOKIE), client_info(request))
-    except Exception:
-        _clear_auth_cookies(response)
-        raise
+    except AppError as exc:
+        # Build the error response here: cookies set on `response` are lost when an exception is raised.
+        failed = JSONResponse(
+            status_code=exc.status_code,
+            content={"code": exc.code, "message": exc.message, "details": exc.details},
+        )
+        _clear_auth_cookies(failed)
+        return failed
     _set_auth_cookies(response, tokens)
     return RefreshResponse(access_token_expires_in=ACCESS_SECONDS)
 

@@ -24,7 +24,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.time import utcnow
+from app.core.time import as_utc, utcnow
 from app.db.base import Base, EntityMixin, JSONType
 
 SCHEMA = "identity"
@@ -75,7 +75,18 @@ class User(Base, EntityMixin):
 
     @property
     def active_roles(self) -> list["Role"]:
-        return [link.role for link in self.role_links if link.is_active and link.role.deleted_at is None]
+        """Roles that currently grant access: active link, not expired, role not deleted.
+
+        Must match the filter in `repository.load_access`, so the roles shown equal the permissions granted.
+        """
+        now = utcnow()
+        return [
+            link.role
+            for link in self.role_links
+            if link.is_active
+            and (link.expires_at is None or as_utc(link.expires_at) > now)
+            and link.role.deleted_at is None
+        ]
 
 
 class UserAuth(Base):
