@@ -6,7 +6,8 @@ services:
       POSTGRES_USER: arki
       POSTGRES_PASSWORD: arki
       POSTGRES_DB: arki
-    ports: ["5432:5432"]
+    # Host port is configurable: POSTGRES_PORT=5433 if a local PostgreSQL already uses 5432.
+    ports: ["${POSTGRES_PORT:-5432}:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
 
   redis:

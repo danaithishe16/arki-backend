@@ -1,4 +1,5 @@
 """Alembic environment. Uses the app's settings and imports every module's models."""
+
 import asyncio
 from logging.config import fileConfig
 

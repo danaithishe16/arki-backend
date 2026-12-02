@@ -1,4 +1,5 @@
 """Pydantic request/response schemas for CMS."""
+
 from pydantic import BaseModel, EmailStr, Field
 
 

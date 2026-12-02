@@ -4,7 +4,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """All configuration comes from environment variables (see .env.example)."""
+    """All configuration comes from environment variables (see .env.example and docs/setup.md)."""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
@@ -19,9 +19,12 @@ class Settings(BaseSettings):
     jwt_secret: str = "change-me"
     jwt_algorithm: str = "HS256"
     access_token_minutes: int = 10
-    refresh_token_days: int = 1
-    refresh_token_remember_days: int = 30
-    session_idle_minutes: int = 30
+    refresh_token_days: int = 1  # session length without "remember this device"
+    refresh_token_remember_days: int = 30  # session length with "remember this device"
+    session_idle_minutes: int = 30  # non-remembered sessions end after this much inactivity
+    refresh_reuse_grace_seconds: int = 30  # see docs/identity.md "Refresh token rotation"
+    # Auth cookies are sent over HTTPS only. Set COOKIE_SECURE=false for local http://localhost.
+    cookie_secure: bool = True
 
     anthropic_api_key: str = ""
     ai_model: str = "claude-sonnet-5-5"

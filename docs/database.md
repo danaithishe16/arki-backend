@@ -4,21 +4,27 @@ One database, one schema per module. Every table uses `EntityMixin`: UUID `id`, 
 `updated_at/by`, soft delete `deleted_at`. Changes only through Alembic migrations.
 Update this file in the same change as any new or altered table.
 
+**Live** means the table is created by a migration in `migrations/versions/` (currently `0001_core_and_identity_tables`). Everything else is the agreed design and does not exist yet.
+
+Tables that are not business entities (permissions, links, tokens, history, audit) use a plain UUID `id` instead of `EntityMixin`. Constraint names follow the naming convention in `app/db/base.py`.
+
 | Schema | Table | Key columns |
 | --- | --- | --- |
-| identity | users | first_name, last_name, email, phone, user_type (staff/customer), avatar_url, language, is_active |
-| identity | user_auth | user_id, password_hash, email_confirmed, phone_confirmed, mfa_enabled, lockout_end, access_failed_count, last_login_at, last_password_change_at |
-| identity | roles | name, description, redirect_url, is_system, is_default |
-| identity | permissions | key, module, resource, action, allowed_client_types, is_allowed_for_owner, is_deprecated |
-| identity | role_permissions | role_id, permission_id |
-| identity | user_roles | user_id, role_id, expires_at, is_active, is_preferred |
-| identity | sessions | user_id, device, client_type, status, expires_at, revoked_at |
-| identity | refresh_tokens | session_id, token_hash, expires_at, revoked_at, ip |
-| identity | auth_tokens | user_id, purpose (email_verification, password_reset, otp, one_time_login), token_hash, expires_at, consumed_at, failed_attempts, locked_until |
-| identity | mfa_methods, password_history, login_history | as in HST identity-service |
-| core | fiscal_years | name, start_date, end_date, status (open/closed/archived) |
-| core | audit_logs | actor_id, proxied_by, action, entity, entity_id, before (JSONB), after (JSONB), ip, at |
-| core | number_sequences | doc_type, fiscal_year_id, prefix, next_value |
+| identity | users | first_name, last_name, email (lowercase; unique while not deleted), phone (unique while not deleted), user_type (staff/customer), avatar_url, language (en/am), is_active. **Live** |
+| identity | user_auth | user_id (PK), password_hash (Argon2id), email_confirmed, phone_confirmed, mfa_enabled, must_change_password, lockout_end, access_failed_count, last_login_at, last_password_change_at. **Live** |
+| identity | roles | name (unique while not deleted; the API compares names case-insensitively), description, redirect_url, is_system, is_default. **Live** |
+| identity | permissions | key (unique), module, resource, action, description, allowed_client_types (planned), is_allowed_for_owner (planned), is_deprecated. **Live**; filled by `python -m app.cli sync-permissions` |
+| identity | role_permissions | role_id + permission_id (composite PK). **Live** |
+| identity | user_roles | user_id, role_id (unique pair), expires_at, is_active, is_preferred, assigned_by, assigned_at. **Live** |
+| identity | sessions | user_id, device, ip, client_type, status (active/revoked/expired), remember, created_at, last_seen_at, expires_at, revoked_at, revoke_reason. **Live** |
+| identity | refresh_tokens | session_id, token_hash (SHA-256, unique), expires_at, revoked_at, replaced_by_id, ip. **Live** |
+| identity | login_history | user_id (nullable), login (as typed), success, reason (success/invalid_credentials/locked/inactive), ip, user_agent, client_type, at. **Live** |
+| identity | password_history | user_id, password_hash, created_at. **Live** |
+| identity | auth_tokens | user_id, purpose (email_verification, password_reset, otp, one_time_login), token_hash, expires_at, consumed_at, failed_attempts, locked_until. Planned |
+| identity | mfa_methods | user_id, type (totp/sms), secret (encrypted), confirmed_at. Planned |
+| core | fiscal_years | name (FY2026/27, unique), start_date, end_date, status (open/closed/archived). **Live**; created on first use by `app.core.fiscal.get_or_create_fiscal_year` |
+| core | audit_logs | actor_id, proxied_by, action, entity, entity_id, before (JSONB), after (JSONB), ip, at; indexes (entity, entity_id) and at. **Live**; written by `app.core.audit.record_audit` |
+| core | number_sequences | doc_type + fiscal_year_id (unique), prefix, next_value. **Live**; `app.core.fiscal.next_number` gives `REQ-2026-00001`, row-locked, restarting each fiscal year |
 | customers | customers | code, type, name, tin, phone, email, region, city, woreda, kebele, geo, preferred_channel, status, source, account_manager_id, user_id |
 | customers | customer_contacts | customer_id, name, role, phone, email, is_primary |
 | customers | sites | customer_id, name, address, geo |
@@ -61,3 +67,5 @@ Update this file in the same change as any new or altered table.
 - GIN indexes on filtered JSONB columns; trigram index on customer name; PostGIS optional for maps.
 - Encrypt national ID numbers and provider credentials at column level.
 - Unique: customer phone, customer email, business TIN, permission key, role name.
+- Soft-deleted rows keep their data. The unique indexes on `users.email`, `users.phone` and `roles.name` are partial (`WHERE deleted_at IS NULL`), so a deleted user's email can be reused.
+- Only hashes are stored for passwords (Argon2id) and refresh tokens (SHA-256).

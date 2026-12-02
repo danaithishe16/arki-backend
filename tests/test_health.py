@@ -10,8 +10,13 @@ def test_health() -> None:
 
 
 def test_contact_form_accepts_website_payload() -> None:
-    payload = {"name": "Abebe", "email": "abebe@example.com", "phone": "+251911000000",
-               "subject": "Tank cleaning", "message": "Please call me."}
+    payload = {
+        "name": "Abebe",
+        "email": "abebe@example.com",
+        "phone": "+251911000000",
+        "subject": "Tank cleaning",
+        "message": "Please call me.",
+    }
     res = client.post("/api/v1/public/contact", json=payload)
     assert res.status_code == 202
 

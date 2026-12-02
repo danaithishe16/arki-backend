@@ -17,22 +17,67 @@ cd arki-backend
 python -m venv .venv
 .venv\Scripts\activate            # Windows   (Linux/macOS: source .venv/bin/activate)
 pip install -e ".[dev]"
-copy .env.example .env             # Linux/macOS: cp .env.example .env   — then edit values
-docker compose up -d               # postgres :5432, redis :6379, minio :9000/:9001, mailpit :8025
+copy .env.example .env             # Linux/macOS: cp .env.example .env   — then edit values (see below)
+docker compose up -d               # postgres, redis :6379, minio :9000/:9001, mailpit :8025
+alembic upgrade head               # create the tables
+python -m app.cli sync-permissions # load the permission catalogue + Super Admin role
+python -m app.cli create-superadmin --email you@example.com --first-name First --last-name Last
+                                   # prompts for the password (8+ chars, a letter and a digit)
 uvicorn app.main:app --reload      # API docs: http://localhost:8000/api/v1/docs
 pytest
 ```
 
-Already working: `/health`, `POST /api/v1/public/contact`, `GET /api/v1/me` (token check), error format,
-settings, Argon2 + JWT helpers, `require_permission()`, Celery app, Alembic wiring, module folders.
+**Port 5432 already in use?** If PostgreSQL is installed on your computer (this machine has PostgreSQL 18 as a
+Windows service), the Docker database cannot use 5432. In `.env` set:
+
+```
+POSTGRES_PORT=5433
+DATABASE_URL=postgresql+asyncpg://arki:arki@localhost:5433/arki
+```
+
+`docker compose` reads `POSTGRES_PORT` from `.env`, and the app reads `DATABASE_URL`.
+
+**Cookies on http://localhost:** keep `COOKIE_SECURE=false` in `.env` for local development; production must
+use `true` (the default) with HTTPS. Set `JWT_SECRET` to a long random value, for example the output of
+`python -c "import secrets; print(secrets.token_urlsafe(48))"`.
+
+**Try it in Swagger:**
+1. Open http://localhost:8000/api/v1/docs.
+2. Call `POST /public/auth/login` with your admin email and password.
+3. The browser now holds the cookies, so `GET /me`, `/users` and `/roles` work from the same page.
+
+### What is working now
+
+| Area | Live |
+| --- | --- |
+| System | `/health`, error format (incl. validation errors), settings, CORS |
+| Core | `fiscal_years`, `audit_logs`, `number_sequences`; fiscal-year and numbering helpers; audit helper; pagination |
+| Identity | Login with lockout, refresh rotation with reuse detection, logout, sessions, `/me`, profile, password change, login history, users and roles management, permission catalogue, audit log, CLI bootstrap; see [identity.md](identity.md) |
+| Website | `POST /api/v1/public/contact` (accepts the form; storing it comes with the CMS step) |
+| Plumbing | Celery app, Alembic (`0001_core_and_identity_tables`), Docker image |
+
+### Check migrations against PostgreSQL
+
+Unit tests use SQLite. After changing models, check the real database too:
+
+```bash
+alembic revision --autogenerate -m "describe change"   # then review the file in migrations/versions/
+alembic upgrade head
+alembic check                  # "No new upgrade operations detected" = models and DB match
+alembic downgrade -1 && alembic upgrade head            # the migration can be undone and redone
+```
+
+New PostgreSQL schemas must be created at the top of the migration (`CREATE SCHEMA IF NOT EXISTS ...`), as
+`0001` does for `core` and `identity`.
 
 ## 3. Build order (each step: models → migration → repository → service → router → tests → docs)
 
 | # | Step | Where | Done when |
 | --- | --- | --- | --- |
-| 1 | Core tables: `fiscal_years`, `audit_logs`, `number_sequences`; first migration | `app/db`, new `core` models | `alembic upgrade head` creates them |
-| 2 | Identity: users, user_auth, roles, permissions (load `permissions-seed.json` on startup), user_roles, sessions, refresh_tokens, auth_tokens, login_history | `modules/identity` | Login, refresh, logout, me/permissions, users/roles CRUD with tests; seed super admin via CLI script |
-| 3 | Replace the TODO in `core/deps.py`: validate session, load permissions into Redis cache | `core/deps.py` | 401 on revoked session, 403 on missing key |
+| 1 | ✅ Core tables: `fiscal_years`, `audit_logs`, `number_sequences`; first migration | `app/core` | Done: `alembic upgrade head` creates them |
+| 2 | ✅ Identity: users, user_auth, roles, permissions (synced by `python -m app.cli sync-permissions`), user_roles, sessions, refresh_tokens, login_history, password_history | `modules/identity` | Done: login, refresh, logout, me, users and roles management, CLI bootstrap, 29 tests |
+| 3 | ✅ `core/deps.py` checks the session and loads permissions on every request | `core/deps.py` | Done: 401 on a revoked session, 403 on a missing key |
+| 3b | Identity extras: customer sign-up, OTP login, email verification, forgot password (`auth_tokens`), MFA, enforcing `must_change_password` in the API, login rate limit | `modules/identity` | Needs notifications (step 7) for sending OTPs and links; see identity.md section 10 |
 | 4 | Services catalogue + versioned form schemas + price items | `modules/services` | Admin can define a service and its form |
 | 5 | Customers, sites, assets; duplicate check; import/export | `modules/customers` | Customer history per fiscal year returns data |
 | 6 | Service requests with simple status + history; public booking endpoint; jobs, teams, field sync | `modules/requests` | Status changes logged; technician can check in |
@@ -57,6 +102,13 @@ The website (repo `arki-frontend`) is a static export. Its contact form posts to
 
 1. Build the Docker image (`Dockerfile`), push to a registry.
 2. Provision PostgreSQL 16 with pgvector, Redis 7, S3-compatible storage, and a reverse proxy with TLS.
-3. Set environment variables from `.env.example` (strong `JWT_SECRET`; real provider keys).
-4. Run `alembic upgrade head`, then start the API (2+ replicas), one Celery worker and one Celery beat.
+3. Set environment variables from `.env.example`:
+   - a strong `JWT_SECRET`;
+   - `COOKIE_SECURE=true`;
+   - `CORS_ORIGINS` set to the real frontend origins;
+   - real provider keys.
+4. Run `alembic upgrade head` and `python -m app.cli sync-permissions` on every deploy. The first time only,
+   also run `python -m app.cli create-superadmin ...`. Then start the API (2+ replicas), one Celery worker
+   and one Celery beat. Behind a reverse proxy, run uvicorn with `--proxy-headers --forwarded-allow-ips=<proxy ip>`,
+   so login history and audit rows record the real client IP.
 5. Configure daily off-site backups and monitoring (Sentry, Grafana).

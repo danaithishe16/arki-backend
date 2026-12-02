@@ -29,7 +29,13 @@ The website lives in a separate repo (`arki-frontend`) and calls this API over H
 10. **AI assistant** tools call service-layer functions with the signed-in user's permissions. The model
     never gets raw SQL or more access than the user. Write actions need a user confirmation step.
 11. **Keep docs in sync:** a new or changed endpoint updates `docs/api.md`; a new table updates
-    `docs/database.md`; an architectural change updates `docs/architecture.md`.
+    `docs/database.md`; an architectural change updates `docs/architecture.md`; identity behaviour changes
+    update `docs/identity.md`. Mark endpoints/tables **live** only when they exist and are tested.
+12. **Identity safety rules stay on:** no privilege escalation (grant only what you hold), keep at least one
+    active Super Admin, never store or log passwords/tokens (hashes only), audit every admin change with
+    `record_audit` in the same transaction. Do not weaken lockout, rotation or session checks.
+13. **Async SQLAlchemy:** never rely on lazy loading. Use `lazy="selectin"` on relationships services read,
+    and initialise collections on new objects (`User(auth=UserAuth(), role_links=[])`) before flushing.
 
 ## Conventions
 
@@ -37,7 +43,12 @@ The website lives in a separate repo (`arki-frontend`) and calls this API over H
 - Base path `/api/v1`; unauthenticated routes live under `/api/v1/public/...`.
 - Error body is always `{"code": "...", "message": "...", "details": {...}}` (`app/core/errors.py`).
 - Tables: UUID primary key, `created_at/by`, `updated_at/by`, soft delete `deleted_at` (`EntityMixin`).
-- List endpoints: `page`, `page_size`, `sort`, `q`, filters incl. `fiscal_year_id`; return `items`, `total`, `page`.
+- List endpoints: `Depends(page_params)` → `page`, `page_size` (≤100), plus `q` and filters incl. `fiscal_year_id`;
+  return `Page[T]` = `items`, `total`, `page`, `page_size` (`app/core/pagination.py`).
+- Router dependencies: `db: DB` and `user: Current` (aliases in `app/core/deps.py`); services raise `AppError`
+  subclasses (`NotFound`, `Conflict`, ...) with a stable `code` listed in `docs/api.md` "Errors".
+- Services commit; repositories never commit. Pass `ClientInfo` (ip, user agent, client type) for audit rows.
+- Document numbers: `app.core.fiscal.next_number(...)`; fiscal year: `get_or_create_fiscal_year(...)`.
 - Slow work (email, SMS, PDF, AI indexing, reminders) goes to Celery tasks in `app/workers/`; tasks must be idempotent.
 - Auth cookies: `arkiAccessToken` (JWT, 10 min) and `arkiRefreshToken` (rotating, hashed in DB), httpOnly + Secure.
 - Naming: snake_case Python, kebab-case permission resources (`service-request`), plural REST nouns.
@@ -47,16 +58,27 @@ The website lives in a separate repo (`arki-frontend`) and calls this API over H
 ```bash
 python -m venv .venv && .venv/Scripts/activate   # Windows (Linux/macOS: source .venv/bin/activate)
 pip install -e ".[dev]"
-docker compose up -d                 # postgres, redis, minio, mailpit
+docker compose up -d                 # postgres, redis, minio, mailpit (POSTGRES_PORT=5433 if 5432 is taken)
 alembic upgrade head
+python -m app.cli sync-permissions   # after adding keys to permissions-seed.json
+python -m app.cli create-superadmin --email ... --first-name ... --last-name ...
 uvicorn app.main:app --reload        # http://localhost:8000/api/v1/docs
-pytest                               # tests
-ruff check app tests && mypy app     # lint + types
+pytest                               # tests (in-memory SQLite, no Docker needed)
+ruff check . && ruff format .        # lint + format
 celery -A app.workers.celery_app worker -l info
 ```
 
+## Tests
+
+- `tests/conftest.py` gives each test a fresh in-memory SQLite database (PostgreSQL schemas mapped away with
+  `schema_translate_map`) and fixtures: `db` (session), `client` (httpx AsyncClient), `admin` (client logged
+  in as a Super Admin). Use `make_client()` + `login(...)` for a second user.
+- Model types must work on both PostgreSQL and SQLite: use `sqlalchemy.Uuid`, `JSONType` (`app/db/base.py`).
+- SQLite does not prove migrations: after model changes run `alembic upgrade head` and `alembic check`
+  against the Docker PostgreSQL (docs/setup.md "Check migrations against PostgreSQL").
+
 ## Before you finish a change
 
-- `pytest` and `ruff check` pass.
-- Permission keys, docs and migrations are updated together with the code.
+- `pytest`, `ruff check .` and `ruff format --check .` pass.
+- Permission keys, docs and migrations are updated together with the code; `alembic check` is clean.
 - Every new endpoint has a test for the allowed case and the 401/403 case.

@@ -1,4 +1,5 @@
 """Arki platform API: one FastAPI application (modular monolith)."""
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -16,8 +17,16 @@ from app.modules.requests.router import router as requests_router
 from app.modules.services.router import router as services_router
 
 ROUTERS = [
-    identity_router, customers_router, services_router, requests_router, lab_router,
-    finance_router, cms_router, notifications_router, ai_router, reports_router,
+    identity_router,
+    customers_router,
+    services_router,
+    requests_router,
+    lab_router,
+    finance_router,
+    cms_router,
+    notifications_router,
+    ai_router,
+    reports_router,
 ]
 
 

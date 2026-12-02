@@ -9,13 +9,14 @@ When you implement or change an endpoint, update this file in the same change.
 
 | Topic | Rule |
 | --- | --- |
-| Auth | Cookies `arkiAccessToken` (JWT, 10 min) + `arkiRefreshToken` (rotating). `Authorization: Bearer <jwt>` also accepted for tools/tests. |
+| Auth | Cookies `arkiAccessToken` (JWT, 10 min) + `arkiRefreshToken` (rotating). `Authorization: Bearer <jwt>` also accepted for tools/tests. Details: [identity.md](identity.md). |
+| Client type | Optional header `X-Client-Type: web \| portal \| admin \| field \| mobile` (stored on the session). |
 | Public routes | Under `/public/...`; no login needed. Everything else needs a session **and** a permission. |
 | Permissions | Each route lists its key, `arki.<module>.<resource>.<action>`. Missing key → `403 PERMISSION_DENIED`. |
-| Errors | `{"code": "PERMISSION_DENIED", "message": "...", "details": {}}`. Codes: `NOT_AUTHENTICATED` 401, `PERMISSION_DENIED` 403, `NOT_FOUND` 404, `VALIDATION_ERROR` 422, `CONFLICT` 409, `RATE_LIMITED` 429, `NOT_IMPLEMENTED` 501. |
-| Lists | Query `page` (1-based), `page_size` (≤100), `sort` (`field` or `-field`), `q`, filters incl. `fiscal_year_id`. Response `{"items": [...], "total": 0, "page": 1}`. |
+| Errors | `{"code": "PERMISSION_DENIED", "message": "...", "details": {}}`; full list in [Errors](#errors) below. |
+| Lists | Query `page` (1-based, default 1), `page_size` (default 20, max 100), `q`, filters (incl. `fiscal_year_id` on business lists); `sort` planned. Response `{"items": [...], "total": 0, "page": 1, "page_size": 20}`. |
 | Writes | Optional `Idempotency-Key` header; every change is audit-logged. |
-| Rate limits | Login 5/min per IP; AI 60 messages/hour per user. |
+| Rate limits | Planned: login 5/min per IP; AI 60 messages/hour per user. (Per-account lockout after 5 wrong passwords is live.) |
 | IDs, dates | UUID strings; ISO 8601 UTC timestamps; money as decimal string in ETB. |
 
 ## System
@@ -26,48 +27,57 @@ When you implement or change an endpoint, update this file in the same change.
 
 ## Auth (public)
 
-| Method | Path | Status | Notes |
+| Method | Path | Status | Request → response |
 | --- | --- | --- | --- |
-| POST | `/public/auth/sign-up` | planned | Customer sign-up; sends phone/email OTP |
-| POST | `/public/auth/login` | stub (501) | Body `{login, password, remember_device}`. Results: `success`, `invalid_credentials`, `verification_required`, `mfa_required`, `locked`, `inactive`, `password_change_required` |
-| POST | `/public/auth/refresh` | planned | Rotates refresh token |
-| POST | `/public/auth/logout` | planned | Revokes session |
+| POST | `/public/auth/login` | **live** | `{login, password, remember_device?}` → `200 {result:"success", password_change_required, access_token_expires_in, user:{...me}}`, plus cookies. Errors: `INVALID_CREDENTIALS` 401, `ACCOUNT_LOCKED` 423 (`details.locked_until`), `ACCOUNT_INACTIVE` 403 |
+| POST | `/public/auth/refresh` | **live** | Refresh cookie → `200 {result:"success", access_token_expires_in}`, plus new cookies (rotation). Error: `SESSION_EXPIRED` 401 (cookies cleared) |
+| POST | `/public/auth/logout` | **live** | → `204`; session revoked, cookies cleared. Always succeeds |
+| POST | `/public/auth/sign-up` | planned | Customer sign-up; sends a phone/email OTP |
 | POST | `/public/auth/otp/request`, `/public/auth/otp/verify` | planned | Passwordless customer login |
 | POST | `/public/auth/email-verification/verify` | planned | |
-| POST | `/public/auth/password/forgot`, `/password/reset`, `/password/set` | planned | `set` = first login of admin-created staff |
+| POST | `/public/auth/password/forgot`, `/password/reset` | planned | Reset by an email or SMS link |
 | POST | `/public/auth/mfa/challenge`, `/public/auth/mfa/verify` | planned | |
 
-## Me
+## Me (any logged-in user)
 
-| Method | Path | Permission | Status |
+| Method | Path | Status | Request → response |
 | --- | --- | --- | --- |
-| GET | `/me` | logged in | live (returns id, user_type, permissions) |
-| PUT | `/me/profile` | logged in | planned |
-| GET | `/me/permissions` | logged in | planned |
-| GET | `/me/security/sessions` | logged in | planned |
-| POST | `/me/security/sessions/revoke`, `/me/security/sessions/revoke-all-others` | logged in | planned |
-| POST | `/me/security/password/change` | logged in | planned |
-| POST | `/me/security/mfa/enable`, `/disable`, `/verify` | logged in | planned |
-| GET | `/me/login-history` | logged in | planned |
-| GET/PUT | `/me/notification-preferences` | logged in | planned |
+| GET | `/me` | **live** | → `{id, first_name, last_name, email, phone, user_type, language, avatar_url, is_active, roles:[{id,name,redirect_url}], must_change_password, last_login_at, created_at, permissions:[...]}` |
+| GET | `/me/permissions` | **live** | → `["arki.identity.user.read", ...]` |
+| PUT | `/me/profile` | **live** | `{first_name?, last_name?, language?: en\|am, avatar_url?}` → me |
+| POST | `/me/security/password/change` | **live** | `{current_password, new_password}` → `204`; other devices are logged out. Errors: `INVALID_PASSWORD` 400, `PASSWORD_POLICY` 422, `PASSWORD_REUSED` 422 |
+| GET | `/me/security/sessions` | **live** | → `[{id, device, ip, client_type, remember, created_at, last_seen_at, expires_at, is_current}]` |
+| POST | `/me/security/sessions/revoke` | **live** | `{session_id}` → `204` (own sessions only) |
+| POST | `/me/security/sessions/revoke-all-others` | **live** | → `{revoked: n}` |
+| GET | `/me/login-history` | **live** | Paged → `{items:[{at, success, reason, ip, user_agent, client_type}], ...}` |
+| POST | `/me/security/mfa/enable`, `/disable`, `/verify` | planned | |
+| GET/PUT | `/me/notification-preferences` | planned | |
 
-## Users, roles, permissions
+## Users, roles, permissions, audit (admin)
 
-| Method | Path | Permission | Status |
-| --- | --- | --- | --- |
-| GET/POST | `/users` | `arki.identity.user.read` / `.create` | planned |
-| GET/PUT/DELETE | `/users/{id}` | `arki.identity.user.read` / `.update` / `.delete` | planned |
-| POST | `/users/{id}/activate`, `/users/{id}/deactivate` | `arki.identity.user.update` | planned |
-| POST | `/users/{id}/password/reset` | `arki.identity.user.update` | planned |
-| GET/PUT | `/users/{id}/roles` | `arki.identity.role-permission.assign` | planned |
-| POST | `/users/{id}/sessions/revoke` | `arki.identity.session.revoke` | planned |
-| GET/POST | `/roles` | `arki.identity.role.read` / `.create` | planned |
-| GET/PUT/DELETE | `/roles/{id}` | `arki.identity.role.read` / `.update` / `.delete` | planned |
-| POST | `/roles/{id}/permissions/assign`, `/roles/{id}/permissions/remove` | `arki.identity.role-permission.assign` | planned |
-| POST | `/roles/{id}/users/assign` | `arki.identity.role-permission.assign` | planned |
-| GET | `/permissions` | `arki.identity.role.read` | planned |
-| POST | `/auth/proxy-login`, `/auth/return-to-account` | super admin only | planned |
-| GET | `/audit-logs`, `/login-history` | `arki.identity.audit-log.read` | planned |
+| Method | Path | Permission | Status | Notes |
+| --- | --- | --- | --- | --- |
+| GET | `/users` | `arki.identity.user.read` | **live** | Paged. Filters: `q` (name, email or phone), `user_type`, `is_active`, `role_id` |
+| POST | `/users` | `arki.identity.user.create` | **live** | `{first_name, last_name, email?, phone?, user_type: staff\|customer, language, password, role_ids[]}` → `201` user. Email or phone is required; the password is temporary. Errors: `USER_EXISTS` 409, `ROLE_NOT_FOUND` 404, `PRIVILEGE_ESCALATION` 403, `PASSWORD_POLICY` 422 |
+| GET | `/users/{id}` | `arki.identity.user.read` | **live** | |
+| PUT | `/users/{id}` | `arki.identity.user.update` | **live** | Any of `first_name, last_name, email, phone, language, avatar_url`. Error: `USER_EXISTS` 409 |
+| DELETE | `/users/{id}` | `arki.identity.user.delete` | **live** | Soft delete; sessions ended → `204`. Errors: `CANNOT_CHANGE_SELF`, `LAST_SUPER_ADMIN` 409 |
+| POST | `/users/{id}/activate`, `/users/{id}/deactivate` | `arki.identity.user.update` | **live** | Deactivating ends all sessions. Errors: `CANNOT_CHANGE_SELF`, `LAST_SUPER_ADMIN` 409 |
+| POST | `/users/{id}/password/reset` | `arki.identity.user.update` | **live** | `{new_password}` → `204`. The user must change it at next login, and their sessions are ended |
+| GET | `/users/{id}/roles` | `arki.identity.user.read` | **live** | Returns the user, with `roles` |
+| PUT | `/users/{id}/roles` | `arki.identity.role-permission.assign` | **live** | `{role_ids[]}` replaces all roles. Errors: `ROLE_NOT_FOUND`, `PRIVILEGE_ESCALATION`, `LAST_SUPER_ADMIN` |
+| POST | `/users/{id}/sessions/revoke` | `arki.identity.session.revoke` | **live** | → `{revoked: n}` |
+| GET | `/roles` | `arki.identity.role.read` | **live** | → `[{id, name, description, redirect_url, is_system, is_default, permission_keys[], user_count, created_at}]` |
+| POST | `/roles` | `arki.identity.role.create` | **live** | `{name, description?, redirect_url?, permission_keys[]}` → `201`. Errors: `ROLE_EXISTS` 409, `UNKNOWN_PERMISSION` 422, `PRIVILEGE_ESCALATION` 403 |
+| GET | `/roles/{id}` | `arki.identity.role.read` | **live** | |
+| PUT | `/roles/{id}` | `arki.identity.role.update` | **live** | `{name?, description?, redirect_url?}`. Errors: `SYSTEM_ROLE` (rename), `ROLE_EXISTS` 409 |
+| DELETE | `/roles/{id}` | `arki.identity.role.delete` | **live** | Soft delete. Errors: `SYSTEM_ROLE`, `ROLE_IN_USE` 409 |
+| POST | `/roles/{id}/permissions/assign` | `arki.identity.role-permission.assign` | **live** | `{keys[]}`. Errors: `SYSTEM_ROLE`, `UNKNOWN_PERMISSION`, `PRIVILEGE_ESCALATION` |
+| POST | `/roles/{id}/permissions/remove` | `arki.identity.role-permission.assign` | **live** | `{keys[]}`. Error: `SYSTEM_ROLE` |
+| POST | `/roles/{id}/users/assign` | `arki.identity.role-permission.assign` | **live** | `{user_ids[]}`. Error: `PRIVILEGE_ESCALATION` |
+| GET | `/permissions` | `arki.identity.role.read` | **live** | Catalogue `[{key, module, resource, action, description, is_deprecated}]`; add `?include_deprecated=true` to include deprecated keys |
+| GET | `/audit-logs` | `arki.identity.audit-log.read` | **live** | Paged. Filters: `entity`, `entity_id`, `actor_id`, `action` → `{items:[{id, actor_id, action, entity, entity_id, before, after, ip, at}], ...}` |
+| POST | `/auth/proxy-login`, `/auth/return-to-account` | Super Admin only | planned | |
 
 ## Services (catalogue)
 
@@ -180,6 +190,34 @@ When you implement or change an endpoint, update this file in the same change.
 | --- | --- | --- |
 | POST | `/webhooks/sms/delivery` | planned (provider signature checked) |
 | POST | `/webhooks/payments/{provider}` | planned (Telebirr / Chapa, signature checked) |
+
+## Errors
+
+Every error body is `{"code": "...", "message": "...", "details": {...}}`.
+
+| HTTP | Code | When |
+| --- | --- | --- |
+| 400 | `INVALID_PASSWORD` | The current password is wrong when changing password |
+| 401 | `NOT_AUTHENTICATED` | Access token missing, invalid or expired; session ended; or user inactive |
+| 401 | `INVALID_CREDENTIALS` | Wrong login or password (unknown users get the same response) |
+| 401 | `SESSION_EXPIRED` | Refresh failed: unknown or reused token, or a session that is revoked, expired or idle |
+| 403 | `PERMISSION_DENIED` | Missing permission; `details.permission` names it |
+| 403 | `ACCOUNT_INACTIVE` | Correct password, but the account is deactivated |
+| 403 | `PRIVILEGE_ESCALATION` | Granting permissions you do not hold; `details.permissions` lists them |
+| 404 | `NOT_FOUND` | The record does not exist or is deleted; `details.entity` |
+| 404 | `ROLE_NOT_FOUND` | One of `role_ids` does not exist; `details.role_ids` |
+| 409 | `USER_EXISTS` | The email or phone is already used |
+| 409 | `ROLE_EXISTS` | The role name is already used (case-insensitive) |
+| 409 | `ROLE_IN_USE` | Deleting a role that users still hold |
+| 409 | `SYSTEM_ROLE` | Renaming, deleting or editing a system role (Super Admin) |
+| 409 | `LAST_SUPER_ADMIN` | The change would leave no active Super Admin |
+| 409 | `CANNOT_CHANGE_SELF` | Deactivating or deleting your own account |
+| 422 | `VALIDATION_ERROR` | Invalid request body or query; `details.errors[] = {field, message, type}` |
+| 422 | `PASSWORD_POLICY` | Weak password; `details.rules[]` lists the rules broken |
+| 422 | `PASSWORD_REUSED` | The password is one of the last 5 used |
+| 422 | `UNKNOWN_PERMISSION` | Unknown or deprecated permission keys; `details.permissions` |
+| 423 | `ACCOUNT_LOCKED` | Locked after 5 failed attempts; `details.locked_until` |
+| 429 | `RATE_LIMITED` | Planned |
 
 ## Permission catalogue
 

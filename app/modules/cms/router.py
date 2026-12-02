@@ -1,4 +1,5 @@
 """HTTP routes for CMS and public website content. Contract: docs/api.md section "CMS"."""
+
 from fastapi import APIRouter, status
 
 from app.modules.cms.schemas import ContactMessage

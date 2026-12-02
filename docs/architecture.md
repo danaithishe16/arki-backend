@@ -54,43 +54,77 @@ flowchart TB
 ```
 app/
   main.py               FastAPI app, CORS, error handlers, router registration, /health
+  cli.py                Admin commands: sync-permissions, create-superadmin
   core/
     config.py           Settings from environment (.env)
-    security.py         Argon2id hashing, JWT, opaque token helpers, password/lockout policy
-    deps.py             get_db, get_current_user (cookie or Bearer token)
+    security.py         Argon2id hashing, password policy, JWT, opaque token helpers, lockout constants
+    deps.py             get_db, get_current_user (token → session → user → permissions), DB / Current aliases
     permissions.py      require_permission(key) dependency
-    errors.py           AppError + one JSON error shape
+    errors.py           AppError (+ NotFound, Conflict, ...) and one JSON error shape, incl. validation errors
+    models.py           core schema: fiscal_years, audit_logs, number_sequences
+    fiscal.py           Ethiopian fiscal-year rules, get_or_create_fiscal_year, next_number
+    audit.py            record_audit(...)
+    pagination.py       Page[T] response + page/page_size params
+    time.py             utcnow(), as_utc()
   db/
-    base.py             DeclarativeBase + EntityMixin (UUID, audit columns, soft delete)
+    base.py             DeclarativeBase (naming convention), EntityMixin, JSONType
     session.py          async engine + session factory
-    models.py           imports all module models (for Alembic)
+    models.py           imports all models (for Alembic and tests)
   modules/<module>/
     router.py  schemas.py  service.py  repository.py  models.py
   workers/
     celery_app.py  tasks.py
-migrations/             Alembic
-tests/
+migrations/             Alembic (versions/0001_core_and_identity_tables.py, ...)
+tests/                  pytest; conftest.py builds an in-memory SQLite DB per test
 ```
+
+**Async rule:** models eager-load the relationships services use (`lazy="selectin"`), and new objects get
+their collections set up front (`User(auth=UserAuth(), role_links=[])`), because lazy loading is not allowed
+in async SQLAlchemy and fails with `MissingGreenlet`.
 
 Modules: `identity`, `customers`, `services`, `requests`, `lab`, `finance`, `cms`, `notifications`, `ai`, `reports`.
 A module may call another module's **service**, never its repository or models directly.
 
 ## Identity and access (modelled on HST identity-service, simplified)
 
-- **Accounts:** staff (created by admin, invited by one-time link, MFA for admin roles) and customers
-  (self sign-up with phone/email OTP, or created by staff). `users` holds the profile; `user_auth` holds
-  credentials, lockout and MFA state.
-- **Authorisation:** permissions are seeded keys `arki.<module>.<resource>.<action>`
-  (`app/modules/identity/permissions-seed.json`). Roles hold permissions; users hold roles (optional expiry).
-  No tenants, no branches, no scopes. Customers may act on records they own.
-- **Check order:** token + active session → key exists → client type allowed → owner rule → any active role grants key → else 403.
-  Effective permissions are cached per session in Redis and dropped when roles change. The frontend reads
-  `GET /me/permissions` to hide menus, but the API always re-checks.
-- **Sessions:** access JWT 10 min (claims: `user_id`, `session_id`, `jti`, name, email, `user_type`, roles summary,
-  `is_proxied`); refresh token hashed in DB and rotated on every use, 1 day or 30 days with "remember device";
-  idle timeout 30 min sliding.
-- **Policies:** password min 8, last 5 not reusable, 90-day max age for staff; 5 failed logins → 15-minute lock;
-  OTP 10 min with its own 5/15 lockout; reset link 30 min; email verification 24 h; one-time login link 60 min.
+**Status: live.** The full description is in [identity.md](identity.md). This section is the summary.
+
+- **Accounts:**
+  - Staff are created by an admin. The first Super Admin is created with the CLI.
+  - Customers are created by staff today. Self sign-up with a phone/email OTP is planned.
+  - `users` holds the profile; `user_auth` holds credentials and lockout state.
+- **Authorisation:**
+  - Permissions are seeded keys `arki.<module>.<resource>.<action>` (`app/modules/identity/permissions-seed.json`),
+    synced with `python -m app.cli sync-permissions`.
+  - Roles hold permissions; users hold roles, optionally with an expiry date.
+  - No tenants, no branches, no scopes.
+- **Check order (live):**
+  1. A valid token, an active session and an active user.
+  2. Any active, non-expired role assignment grants the key. Deprecated keys never count.
+  3. Otherwise `403`.
+
+  Permissions are read from the database on every request (one indexed join); a Redis cache can be added
+  in `repository.load_access` if needed. The client-type and owner rules are planned; their columns already exist.
+  The frontend reads `GET /me` or `/me/permissions` to hide menus, but the API always re-checks.
+- **Sessions:**
+  - Access JWT lasting 10 minutes (claims: `user_id`, `session_id`, `jti`, `user_type`).
+  - Every request checks that the session is still active, so logout and revocation take effect at once.
+  - Refresh token: stored hashed, rotated on every use, and any reuse is detected.
+  - Length: 1 day, or 30 days with "remember device". Sessions that aren't remembered expire after 30 minutes idle.
+- **Policies (live):**
+  - Passwords: at least 8 characters with a letter and a digit; the last 5 cannot be reused; 90-day maximum age.
+  - 5 failed logins → 15-minute lock.
+  - Admin-set passwords must be changed at the next login.
+- **Policies (planned, with OTP and reset flows):**
+  - OTP valid 10 minutes, with its own 5-attempt / 15-minute lockout.
+  - Password-reset link valid 30 minutes.
+  - Email-verification link valid 24 hours.
+- **Guards:**
+  - No privilege escalation: you can only grant permissions you hold.
+  - At least one active Super Admin must remain.
+  - You cannot deactivate or delete yourself.
+  - The system role is read-only.
+  - Every admin change is written to `core.audit_logs`.
 - **Default roles:** Super admin, General manager, Board member (read-only), Operations manager, Field supervisor,
   Field technician, Lab officer, Client relations / marketing, Finance officer, Finance manager, M&E officer,
   Content editor, Customer. Roles are data; admins can add more.
@@ -172,9 +206,18 @@ no raw SQL, rate and token limits, human handover to Client Relations.
 
 ## Fiscal years
 
-`fiscal_years` (name, start, end, status). Document numbers reset per year (`SR/2018/000123`, `INV/2018/000456`).
-Year-end close flags open items, makes the year read-only and stores a KPI snapshot. Dates display in Gregorian or
-Ethiopian calendar per user.
+**Status:** fiscal years and numbering are live (`app/core/fiscal.py`); year-end close is planned with Finance.
+
+- `core.fiscal_years` stores name, start, end and status (`open` / `closed` / `archived`).
+- A year runs from 8 July to 7 July (Hamle 1 to Sene 30) and is named after its Gregorian start year: `FY2026/27`.
+- `get_or_create_fiscal_year(db, date)` returns the year for a business date, creating it the first time it
+  is needed. Business records store its `fiscal_year_id` and never change it.
+- `next_number(db, doc_type, prefix, date)` gives `REQ-2026-00001`, `INV-2026-00001`, and so on:
+  - one counter per document type and fiscal year, restarting at 1 each year;
+  - the counter row is locked (`SELECT … FOR UPDATE`), so concurrent requests never get the same number.
+- Planned:
+  - Year-end close: flags open items, makes the year read-only and stores a KPI snapshot.
+  - Dates shown in the Gregorian or Ethiopian calendar, per user.
 
 ## Non-functional targets
 

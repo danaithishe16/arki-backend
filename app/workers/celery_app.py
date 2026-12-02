@@ -1,4 +1,5 @@
 """Celery app for slow work: email/SMS dispatch, reminders, PDFs, AI indexing, fiscal-year close."""
+
 from celery import Celery
 
 from app.core.config import settings

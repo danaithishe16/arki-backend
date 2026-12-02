@@ -1,4 +1,5 @@
 """Background tasks. Each task must be idempotent (safe to retry)."""
+
 from app.workers.celery_app import celery_app
 
 

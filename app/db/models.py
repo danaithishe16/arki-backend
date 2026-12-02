@@ -1,4 +1,6 @@
-"""Import every module's models so Alembic autogenerate sees them."""
+"""Import every module's models so Alembic autogenerate and the test database see them."""
+
+from app.core import models as core_models  # noqa: F401
 from app.modules.ai import models as ai_models  # noqa: F401
 from app.modules.cms import models as cms_models  # noqa: F401
 from app.modules.customers import models as customers_models  # noqa: F401
