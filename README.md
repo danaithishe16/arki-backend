@@ -16,6 +16,7 @@ copy .env.example .env                 # set POSTGRES_PORT/DATABASE_URL to 5433 
 docker compose up -d
 alembic upgrade head
 python -m app.cli sync-permissions
+python -m app.cli seed-services
 python -m app.cli create-superadmin --email you@example.com --first-name First --last-name Last
 uvicorn app.main:app --reload          # http://localhost:8000/api/v1/docs
 pytest
@@ -27,6 +28,7 @@ pytest
 | --- | --- |
 | [CLAUDE.md](CLAUDE.md) | Rules and conventions for working in this repo |
 | [docs/architecture.md](docs/architecture.md) | System design, code layout, modules, identity summary, fiscal years, deployment |
+| [docs/services.md](docs/services.md) | Service catalogue, booking-form format and answer rules, prices and VAT, seed |
 | [docs/identity.md](docs/identity.md) | Login, sessions, tokens, permissions, roles, safety rules, passwords, audit, frontend checklist |
 | [docs/api.md](docs/api.md) | Every endpoint with permission, request/response and status (live / planned); error codes |
 | [docs/database.md](docs/database.md) | Tables by schema (live / planned) |

@@ -4,6 +4,10 @@
         Make identity.permissions match app/modules/identity/permissions-seed.json and give the
         Super Admin role every permission. Run after every deploy (after `alembic upgrade head`).
 
+    python -m app.cli seed-services
+        Add the starting service catalogue from app/modules/services/services-seed.json. Only services
+        whose code does not exist yet are added, so it is safe to run again; admin edits are kept.
+
     python -m app.cli create-superadmin --email admin@example.com --first-name Abebe --last-name Kebede
         Create the first administrator. Prompts for the password (not echoed) unless --password is given.
 
@@ -19,6 +23,7 @@ from app.core.errors import AppError
 from app.core.security import password_policy_errors
 from app.db.session import SessionLocal, engine
 from app.modules.identity import service
+from app.modules.services import service as services_service
 
 
 async def _sync() -> None:
@@ -27,6 +32,12 @@ async def _sync() -> None:
     print(
         f"Permissions: {result['total']} active, {result['added']} added, {result['deprecated']} deprecated."
     )
+
+
+async def _seed_services() -> None:
+    async with SessionLocal() as db:
+        result = await services_service.seed_services(db)
+    print(f"Services: {result.created} added, {result.skipped} already existed.")
 
 
 async def _create_superadmin(args: argparse.Namespace) -> None:
@@ -55,6 +66,8 @@ async def _main(args: argparse.Namespace) -> None:
     try:
         if args.command == "sync-permissions":
             await _sync()
+        elif args.command == "seed-services":
+            await _seed_services()
         elif args.command == "create-superadmin":
             await _create_superadmin(args)
     finally:
@@ -65,6 +78,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m app.cli", description="Arki backend admin commands")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("sync-permissions", help="Sync the permission catalogue from permissions-seed.json")
+    sub.add_parser("seed-services", help="Add the starting service catalogue (safe to re-run)")
     create = sub.add_parser("create-superadmin", help="Create the first Super Admin user")
     create.add_argument("--email", required=True)
     create.add_argument("--first-name", required=True)

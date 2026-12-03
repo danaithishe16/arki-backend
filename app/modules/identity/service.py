@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import security
 from app.core.audit import record_audit
+from app.core.client import ClientInfo
 from app.core.config import settings
 from app.core.deps import CurrentUser
 from app.core.errors import AppError, Conflict, NotFound
@@ -36,16 +37,6 @@ from app.modules.identity.schemas import RoleCreate, RoleUpdate, UserCreate, Use
 
 SUPER_ADMIN_ROLE = "Super Admin"
 SEED_FILE = Path(__file__).with_name("permissions-seed.json")
-CLIENT_TYPES = {"web", "portal", "admin", "field", "mobile"}
-
-
-@dataclass
-class ClientInfo:
-    """Where a request came from; stored on sessions, login history and audit rows."""
-
-    ip: str | None = None
-    user_agent: str | None = None
-    client_type: str = "web"
 
 
 @dataclass

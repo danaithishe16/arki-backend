@@ -1,0 +1,632 @@
+{
+  "_comment": "Starting catalogue, copied from the public website. Loaded by `python -m app.cli seed-services`, which only adds services whose code does not exist yet (admin edits are never overwritten). Prices are not seeded: set real prices in the admin.",
+  "services": [
+    {
+      "code": "cleaning-disinfection",
+      "service": {
+        "category": "cleaning",
+        "name": {
+          "en": "Water Tank, Pipeline, and Water Well Cleaning and Disinfection Services"
+        },
+        "short_name": {
+          "en": "Cleaning & Disinfection"
+        },
+        "summary": {
+          "en": "Professional cleaning and disinfection services ensuring safe, hygienic water storage and distribution systems throughout Ethiopia."
+        },
+        "provides": [
+          {
+            "en": "Mechanical and chemical cleaning of reservoirs, overhead tanks, and underground tanks"
+          },
+          {
+            "en": "Pipeline flushing, disinfection, and comprehensive leak assessment"
+          },
+          {
+            "en": "Safe disinfection protocols using certified disinfectants and rigorous testing"
+          }
+        ],
+        "benefits": [
+          {
+            "en": "Eliminates harmful bacteria and contaminants"
+          },
+          {
+            "en": "Extends lifespan of water infrastructure"
+          },
+          {
+            "en": "Ensures regulatory compliance"
+          },
+          {
+            "en": "Protects public health and prevents waterborne diseases"
+          }
+        ],
+        "is_recurring": true,
+        "default_interval_days": 180,
+        "display_order": 1
+      },
+      "form": {
+        "fields": [
+          {
+            "key": "asset_type",
+            "type": "select",
+            "label": {
+              "en": "What needs cleaning?"
+            },
+            "required": true,
+            "options": [
+              {
+                "value": "overhead_tank",
+                "label": {
+                  "en": "Overhead tank"
+                }
+              },
+              {
+                "value": "underground_tank",
+                "label": {
+                  "en": "Underground tank"
+                }
+              },
+              {
+                "value": "reservoir",
+                "label": {
+                  "en": "Reservoir"
+                }
+              },
+              {
+                "value": "pipeline",
+                "label": {
+                  "en": "Pipeline"
+                }
+              },
+              {
+                "value": "water_well",
+                "label": {
+                  "en": "Water well"
+                }
+              }
+            ]
+          },
+          {
+            "key": "tank_count",
+            "type": "number",
+            "label": {
+              "en": "How many tanks / wells?"
+            },
+            "required": true,
+            "min": 1,
+            "max": 100
+          },
+          {
+            "key": "capacity_m3",
+            "type": "number",
+            "label": {
+              "en": "Approximate capacity of the largest one (m³)"
+            },
+            "required": false,
+            "min": 0,
+            "max": 100000
+          },
+          {
+            "key": "last_cleaned",
+            "type": "select",
+            "label": {
+              "en": "When was it last cleaned?"
+            },
+            "required": false,
+            "options": [
+              {
+                "value": "under_6_months",
+                "label": {
+                  "en": "Less than 6 months ago"
+                }
+              },
+              {
+                "value": "6_12_months",
+                "label": {
+                  "en": "6–12 months ago"
+                }
+              },
+              {
+                "value": "over_1_year",
+                "label": {
+                  "en": "More than a year ago"
+                }
+              },
+              {
+                "value": "never",
+                "label": {
+                  "en": "Never / not sure"
+                }
+              }
+            ]
+          },
+          {
+            "key": "site_address",
+            "type": "textarea",
+            "label": {
+              "en": "Site address"
+            },
+            "help": {
+              "en": "City, sub-city, woreda and a landmark"
+            },
+            "required": true,
+            "max": 500
+          },
+          {
+            "key": "preferred_date",
+            "type": "date",
+            "label": {
+              "en": "Preferred date"
+            },
+            "required": false
+          },
+          {
+            "key": "notes",
+            "type": "textarea",
+            "label": {
+              "en": "Anything else we should know?"
+            },
+            "required": false,
+            "max": 2000
+          }
+        ]
+      }
+    },
+    {
+      "code": "water-quality",
+      "service": {
+        "category": "water-quality",
+        "name": {
+          "en": "Water Quality Monitoring and Water Treatment Services"
+        },
+        "short_name": {
+          "en": "Water Quality & Treatment"
+        },
+        "summary": {
+          "en": "Comprehensive water testing and treatment solutions to ensure your water meets the highest safety and quality standards."
+        },
+        "provides": [
+          {
+            "en": "Physico-chemical and bacteriological water testing using advanced laboratory equipment"
+          },
+          {
+            "en": "Treatment system design, installation, and ongoing maintenance"
+          },
+          {
+            "en": "On-site monitoring and detailed reporting for clients and regulatory compliance"
+          }
+        ],
+        "benefits": [
+          {
+            "en": "Early detection of water quality issues"
+          },
+          {
+            "en": "Ensures safe drinking water for your facility"
+          },
+          {
+            "en": "Meets national and international standards"
+          },
+          {
+            "en": "Reduces health risks and liability"
+          }
+        ],
+        "is_recurring": false,
+        "display_order": 2
+      },
+      "form": {
+        "fields": [
+          {
+            "key": "tests",
+            "type": "multiselect",
+            "label": {
+              "en": "Which tests do you need?"
+            },
+            "required": true,
+            "min": 1,
+            "options": [
+              {
+                "value": "bacteriological",
+                "label": {
+                  "en": "Bacteriological"
+                }
+              },
+              {
+                "value": "physico_chemical",
+                "label": {
+                  "en": "Physico-chemical"
+                }
+              },
+              {
+                "value": "not_sure",
+                "label": {
+                  "en": "Not sure, please advise"
+                }
+              }
+            ]
+          },
+          {
+            "key": "water_source",
+            "type": "select",
+            "label": {
+              "en": "Water source"
+            },
+            "required": true,
+            "options": [
+              {
+                "value": "tap",
+                "label": {
+                  "en": "Tap / municipal"
+                }
+              },
+              {
+                "value": "tank",
+                "label": {
+                  "en": "Storage tank"
+                }
+              },
+              {
+                "value": "borehole",
+                "label": {
+                  "en": "Borehole / well"
+                }
+              },
+              {
+                "value": "spring",
+                "label": {
+                  "en": "Spring"
+                }
+              },
+              {
+                "value": "other",
+                "label": {
+                  "en": "Other"
+                }
+              }
+            ]
+          },
+          {
+            "key": "sample_count",
+            "type": "number",
+            "label": {
+              "en": "Number of samples"
+            },
+            "required": true,
+            "min": 1,
+            "max": 200
+          },
+          {
+            "key": "need_treatment",
+            "type": "checkbox",
+            "label": {
+              "en": "I also want advice on a treatment system"
+            },
+            "required": false
+          },
+          {
+            "key": "site_address",
+            "type": "textarea",
+            "label": {
+              "en": "Site address"
+            },
+            "help": {
+              "en": "City, sub-city, woreda and a landmark"
+            },
+            "required": true,
+            "max": 500
+          },
+          {
+            "key": "preferred_date",
+            "type": "date",
+            "label": {
+              "en": "Preferred date"
+            },
+            "required": false
+          },
+          {
+            "key": "notes",
+            "type": "textarea",
+            "label": {
+              "en": "Anything else we should know?"
+            },
+            "required": false,
+            "max": 2000
+          }
+        ]
+      }
+    },
+    {
+      "code": "consultancy",
+      "service": {
+        "category": "consultancy",
+        "name": {
+          "en": "Consultancy Services in Water, Sanitation, and Environmental Management"
+        },
+        "short_name": {
+          "en": "Consultancy Services"
+        },
+        "summary": {
+          "en": "Expert advisory services to help organizations plan, implement, and optimize their water and sanitation infrastructure."
+        },
+        "provides": [
+          {
+            "en": "Feasibility studies and comprehensive project designs"
+          },
+          {
+            "en": "Technical assistance and capacity-building programs for staff"
+          },
+          {
+            "en": "Smart water system planning and management solutions"
+          }
+        ],
+        "benefits": [
+          {
+            "en": "Evidence-based decision making"
+          },
+          {
+            "en": "Optimized resource allocation"
+          },
+          {
+            "en": "Enhanced technical capacity"
+          },
+          {
+            "en": "Sustainable and scalable solutions"
+          }
+        ],
+        "is_recurring": false,
+        "display_order": 3
+      },
+      "form": {
+        "fields": [
+          {
+            "key": "consultancy_type",
+            "type": "select",
+            "label": {
+              "en": "Type of support"
+            },
+            "required": true,
+            "options": [
+              {
+                "value": "feasibility",
+                "label": {
+                  "en": "Feasibility study / design"
+                }
+              },
+              {
+                "value": "training",
+                "label": {
+                  "en": "Training / capacity building"
+                }
+              },
+              {
+                "value": "smart_water",
+                "label": {
+                  "en": "Smart water system planning"
+                }
+              },
+              {
+                "value": "other",
+                "label": {
+                  "en": "Other"
+                }
+              }
+            ]
+          },
+          {
+            "key": "organization_type",
+            "type": "select",
+            "label": {
+              "en": "Your organization"
+            },
+            "required": true,
+            "options": [
+              {
+                "value": "government",
+                "label": {
+                  "en": "Government"
+                }
+              },
+              {
+                "value": "ngo",
+                "label": {
+                  "en": "NGO"
+                }
+              },
+              {
+                "value": "private",
+                "label": {
+                  "en": "Private company"
+                }
+              },
+              {
+                "value": "residential",
+                "label": {
+                  "en": "Residential / condominium"
+                }
+              },
+              {
+                "value": "other",
+                "label": {
+                  "en": "Other"
+                }
+              }
+            ]
+          },
+          {
+            "key": "project_description",
+            "type": "textarea",
+            "label": {
+              "en": "Describe the project"
+            },
+            "required": true,
+            "min": 20,
+            "max": 5000
+          },
+          {
+            "key": "location",
+            "type": "text",
+            "label": {
+              "en": "Project location"
+            },
+            "required": false,
+            "max": 200
+          },
+          {
+            "key": "notes",
+            "type": "textarea",
+            "label": {
+              "en": "Anything else we should know?"
+            },
+            "required": false,
+            "max": 2000
+          }
+        ]
+      }
+    },
+    {
+      "code": "facility-management",
+      "service": {
+        "category": "facility-management",
+        "name": {
+          "en": "Management of Water and Sanitation Facilities and Infrastructure"
+        },
+        "short_name": {
+          "en": "Facility Management"
+        },
+        "summary": {
+          "en": "End-to-end facility management services ensuring optimal performance, reliability, and longevity of water infrastructure."
+        },
+        "provides": [
+          {
+            "en": "Operation and maintenance of boreholes, distribution networks, and communal systems"
+          },
+          {
+            "en": "Comprehensive facility inspection and cleaning schedules"
+          },
+          {
+            "en": "System performance optimization and efficiency improvements"
+          }
+        ],
+        "benefits": [
+          {
+            "en": "Maximized system uptime and reliability"
+          },
+          {
+            "en": "Reduced operational costs"
+          },
+          {
+            "en": "Extended infrastructure lifespan"
+          },
+          {
+            "en": "Improved service delivery to end users"
+          }
+        ],
+        "is_recurring": true,
+        "default_interval_days": 30,
+        "display_order": 4
+      },
+      "form": {
+        "fields": [
+          {
+            "key": "facility_types",
+            "type": "multiselect",
+            "label": {
+              "en": "Facilities to manage"
+            },
+            "required": true,
+            "min": 1,
+            "options": [
+              {
+                "value": "borehole",
+                "label": {
+                  "en": "Boreholes"
+                }
+              },
+              {
+                "value": "distribution_network",
+                "label": {
+                  "en": "Distribution network"
+                }
+              },
+              {
+                "value": "communal_system",
+                "label": {
+                  "en": "Communal water / sanitation system"
+                }
+              },
+              {
+                "value": "other",
+                "label": {
+                  "en": "Other"
+                }
+              }
+            ]
+          },
+          {
+            "key": "site_count",
+            "type": "number",
+            "label": {
+              "en": "Number of sites"
+            },
+            "required": true,
+            "min": 1,
+            "max": 500
+          },
+          {
+            "key": "contract_length",
+            "type": "select",
+            "label": {
+              "en": "Expected contract length"
+            },
+            "required": false,
+            "options": [
+              {
+                "value": "one_off",
+                "label": {
+                  "en": "One-off"
+                }
+              },
+              {
+                "value": "6_months",
+                "label": {
+                  "en": "6 months"
+                }
+              },
+              {
+                "value": "1_year",
+                "label": {
+                  "en": "1 year"
+                }
+              },
+              {
+                "value": "longer",
+                "label": {
+                  "en": "Longer"
+                }
+              }
+            ]
+          },
+          {
+            "key": "site_address",
+            "type": "textarea",
+            "label": {
+              "en": "Site address"
+            },
+            "help": {
+              "en": "City, sub-city, woreda and a landmark"
+            },
+            "required": true,
+            "max": 500
+          },
+          {
+            "key": "notes",
+            "type": "textarea",
+            "label": {
+              "en": "Anything else we should know?"
+            },
+            "required": false,
+            "max": 2000
+          }
+        ]
+      }
+    }
+  ]
+}

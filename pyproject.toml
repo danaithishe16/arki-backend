@@ -33,6 +33,7 @@ include = ["app*"]
 
 [tool.setuptools.package-data]
 "app.modules.identity" = ["permissions-seed.json"]
+"app.modules.services" = ["services-seed.json"]
 
 [tool.ruff]
 line-length = 110

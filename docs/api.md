@@ -81,13 +81,58 @@ When you implement or change an endpoint, update this file in the same change.
 
 ## Services (catalogue)
 
+Details, form format and rules: [services.md](services.md). Money is a decimal **string** in ETB.
+
 | Method | Path | Permission | Status |
 | --- | --- | --- | --- |
-| GET | `/public/services` | public | planned |
-| GET/POST | `/services` | `arki.services.service.create` (POST) | planned |
-| GET/PUT | `/services/{id}` | `arki.services.service.update` | planned |
-| GET/PUT | `/services/{id}/form-schema` | `arki.services.form-schema.update` | planned (versioned) |
-| GET/PUT | `/services/{id}/price-items` | `arki.services.price-list.update` | planned |
+| GET | `/public/services` | public | live — active services, current form, today's prices |
+| GET | `/public/services/{code}` | public | live — 404 if unknown or inactive |
+| GET | `/services?q=&category=&is_active=&page=&page_size=` | `arki.services.service.read` | live — `Page[ServiceOut]` |
+| POST | `/services` | `arki.services.service.create` | live — 201; `SERVICE_CODE_EXISTS` (409) |
+| GET | `/services/{id}` | `arki.services.service.read` | live |
+| PUT | `/services/{id}` | `arki.services.service.update` | live — send only changed fields; `code` cannot change |
+| POST | `/services/{id}/activate`, `/services/{id}/deactivate` | `arki.services.service.update` | live |
+| GET | `/services/{id}/form-schema` | `arki.services.service.read` | live — current version; 404 if none |
+| PUT | `/services/{id}/form-schema` | `arki.services.form-schema.update` | live — body `{fields: [...]}`; saves version n+1 |
+| GET | `/services/{id}/form-schema/versions` | `arki.services.service.read` | live — newest first |
+| GET | `/services/{id}/price-items` | `arki.services.service.read` | live — all items, `is_current` flag |
+| POST | `/services/{id}/price-items` | `arki.services.price-list.update` | live — 201 |
+| PUT | `/services/{id}/price-items/{price_id}` | `arki.services.price-list.update` | live |
+| DELETE | `/services/{id}/price-items/{price_id}` | `arki.services.price-list.update` | live — 204; switches it off, kept for history |
+
+**ServiceCreate** (POST `/services`):
+
+```json
+{
+  "code": "tank-cleaning",
+  "category": "cleaning",
+  "name": {"en": "Water tank cleaning", "am": "..."},
+  "short_name": {"en": "Tank cleaning"},
+  "summary": {"en": "One paragraph"},
+  "provides": [{"en": "Mechanical cleaning"}],
+  "benefits": [{"en": "Safe water"}],
+  "is_recurring": true,
+  "default_interval_days": 180,
+  "display_order": 1
+}
+```
+
+`code`: kebab-case `^[a-z0-9]+(-[a-z0-9]+)*$`, 2–50 chars. `category`: `cleaning`, `water-quality`, `consultancy`,
+`facility-management`, `other`. `default_interval_days` is required when `is_recurring` is true.
+In `PUT`, `null` clears only `summary` and `default_interval_days`; for other fields it means "no change".
+
+**ServiceOut** = the fields above plus `id`, `is_active`, `form_version` (current form version or `null`),
+`created_at`, `updated_at`.
+
+**FormSchemaOut**: `{version, is_current, schema: {fields: [...]}, created_by, created_at}`.
+
+**PriceItemCreate**: `{name: {en, am?}, unit, unit_price: "2500.00", vat_rate: "15.00" (default), valid_from: "2026-12-03", valid_to: null, display_order}`.
+`unit`: `tank`, `m3`, `sample`, `visit`, `hour`, `day`, `site`, `item`, `km`. `valid_to` must not be before `valid_from`.
+
+**PriceItemOut** = those fields plus `id`, `service_id`, `is_active`, `price_with_vat`, `is_current`.
+
+**PublicServiceOut** (website): `{code, category, name, short_name, summary, provides, benefits, is_recurring,
+default_interval_days, form_version, form: {fields} | null, prices: [{name, unit, unit_price, vat_rate, price_with_vat}]}`.
 
 ## Customers
 
@@ -212,9 +257,11 @@ Every error body is `{"code": "...", "message": "...", "details": {...}}`.
 | 409 | `SYSTEM_ROLE` | Renaming, deleting or editing a system role (Super Admin) |
 | 409 | `LAST_SUPER_ADMIN` | The change would leave no active Super Admin |
 | 409 | `CANNOT_CHANGE_SELF` | Deactivating or deleting your own account |
+| 409 | `SERVICE_CODE_EXISTS` | A service with this `code` already exists |
 | 422 | `VALIDATION_ERROR` | Invalid request body or query; `details.errors[] = {field, message, type}` |
 | 422 | `PASSWORD_POLICY` | Weak password; `details.rules[]` lists the rules broken |
 | 422 | `PASSWORD_REUSED` | The password is one of the last 5 used |
+| 422 | `FORM_INVALID` | Booking-form answers are wrong; `details.errors[] = {field, message}` (all problems at once) |
 | 422 | `UNKNOWN_PERMISSION` | Unknown or deprecated permission keys; `details.permissions` |
 | 423 | `ACCOUNT_LOCKED` | Locked after 5 failed attempts; `details.locked_until` |
 | 429 | `RATE_LIMITED` | Planned |

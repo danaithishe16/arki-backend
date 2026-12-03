@@ -47,7 +47,7 @@ The website lives in a separate repo (`arki-frontend`) and calls this API over H
   return `Page[T]` = `items`, `total`, `page`, `page_size` (`app/core/pagination.py`).
 - Router dependencies: `db: DB` and `user: Current` (aliases in `app/core/deps.py`); services raise `AppError`
   subclasses (`NotFound`, `Conflict`, ...) with a stable `code` listed in `docs/api.md` "Errors".
-- Services commit; repositories never commit. Pass `ClientInfo` (ip, user agent, client type) for audit rows.
+- Services commit; repositories never commit. Pass `ClientInfo` (ip, user agent, client type; `app/core/client.py`, built by `client_info(request)`) for audit rows.
 - Document numbers: `app.core.fiscal.next_number(...)`; fiscal year: `get_or_create_fiscal_year(...)`.
 - Slow work (email, SMS, PDF, AI indexing, reminders) goes to Celery tasks in `app/workers/`; tasks must be idempotent.
 - Auth cookies: `arkiAccessToken` (JWT, 10 min) and `arkiRefreshToken` (rotating, hashed in DB), httpOnly + Secure.
@@ -61,6 +61,7 @@ pip install -e ".[dev]"
 docker compose up -d                 # postgres, redis, minio, mailpit (POSTGRES_PORT=5433 if 5432 is taken)
 alembic upgrade head
 python -m app.cli sync-permissions   # after adding keys to permissions-seed.json
+python -m app.cli seed-services      # starting service catalogue (idempotent)
 python -m app.cli create-superadmin --email ... --first-name ... --last-name ...
 uvicorn app.main:app --reload        # http://localhost:8000/api/v1/docs
 pytest                               # tests (in-memory SQLite, no Docker needed)

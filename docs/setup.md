@@ -21,6 +21,7 @@ copy .env.example .env             # Linux/macOS: cp .env.example .env   — the
 docker compose up -d               # postgres, redis :6379, minio :9000/:9001, mailpit :8025
 alembic upgrade head               # create the tables
 python -m app.cli sync-permissions # load the permission catalogue + Super Admin role
+python -m app.cli seed-services    # the 4 website services with their booking forms (safe to re-run)
 python -m app.cli create-superadmin --email you@example.com --first-name First --last-name Last
                                    # prompts for the password (8+ chars, a letter and a digit)
 uvicorn app.main:app --reload      # API docs: http://localhost:8000/api/v1/docs
@@ -53,8 +54,9 @@ use `true` (the default) with HTTPS. Set `JWT_SECRET` to a long random value, fo
 | System | `/health`, error format (incl. validation errors), settings, CORS |
 | Core | `fiscal_years`, `audit_logs`, `number_sequences`; fiscal-year and numbering helpers; audit helper; pagination |
 | Identity | Login with lockout, refresh rotation with reuse detection, logout, sessions, `/me`, profile, password change, login history, users and roles management, permission catalogue, audit log, CLI bootstrap; see [identity.md](identity.md) |
+| Services | Catalogue CRUD, versioned booking forms with answer checking, price items with VAT, public catalogue `/public/services`, seed command; see [services.md](services.md) |
 | Website | `POST /api/v1/public/contact` (accepts the form; storing it comes with the CMS step) |
-| Plumbing | Celery app, Alembic (`0001_core_and_identity_tables`), Docker image |
+| Plumbing | Celery app, Alembic (`0001_core_and_identity_tables`, `0002_services_tables`), Docker image |
 
 ### Check migrations against PostgreSQL
 
@@ -68,7 +70,7 @@ alembic downgrade -1 && alembic upgrade head            # the migration can be u
 ```
 
 New PostgreSQL schemas must be created at the top of the migration (`CREATE SCHEMA IF NOT EXISTS ...`), as
-`0001` does for `core` and `identity`.
+`0001` does for `core` and `identity` and `0002` does for `services`.
 
 ## 3. Build order (each step: models → migration → repository → service → router → tests → docs)
 
@@ -78,7 +80,7 @@ New PostgreSQL schemas must be created at the top of the migration (`CREATE SCHE
 | 2 | ✅ Identity: users, user_auth, roles, permissions (synced by `python -m app.cli sync-permissions`), user_roles, sessions, refresh_tokens, login_history, password_history | `modules/identity` | Done: login, refresh, logout, me, users and roles management, CLI bootstrap, 29 tests |
 | 3 | ✅ `core/deps.py` checks the session and loads permissions on every request | `core/deps.py` | Done: 401 on a revoked session, 403 on a missing key |
 | 3b | Identity extras: customer sign-up, OTP login, email verification, forgot password (`auth_tokens`), MFA, enforcing `must_change_password` in the API, login rate limit | `modules/identity` | Needs notifications (step 7) for sending OTPs and links; see identity.md section 10 |
-| 4 | Services catalogue + versioned form schemas + price items | `modules/services` | Admin can define a service and its form |
+| 4 | ✅ Services catalogue + versioned form schemas + price items | `modules/services` | Done: CRUD, form versions, answer checker, prices, public catalogue, seed, 12 tests |
 | 5 | Customers, sites, assets; duplicate check; import/export | `modules/customers` | Customer history per fiscal year returns data |
 | 6 | Service requests with simple status + history; public booking endpoint; jobs, teams, field sync | `modules/requests` | Status changes logged; technician can check in |
 | 7 | Notifications: providers, events, templates, rules, outbox, Celery sender with retry/fallback | `modules/notifications`, `workers` | `request.created` sends SMS + email via mailpit |

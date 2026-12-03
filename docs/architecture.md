@@ -54,7 +54,7 @@ flowchart TB
 ```
 app/
   main.py               FastAPI app, CORS, error handlers, router registration, /health
-  cli.py                Admin commands: sync-permissions, create-superadmin
+  cli.py                Admin commands: sync-permissions, seed-services, create-superadmin
   core/
     config.py           Settings from environment (.env)
     security.py         Argon2id hashing, password policy, JWT, opaque token helpers, lockout constants
@@ -65,13 +65,15 @@ app/
     fiscal.py           Ethiopian fiscal-year rules, get_or_create_fiscal_year, next_number
     audit.py            record_audit(...)
     pagination.py       Page[T] response + page/page_size params
-    time.py             utcnow(), as_utc()
+    time.py             utcnow(), today_local() (Addis Ababa date), as_utc()
+    client.py           ClientInfo (ip, user agent, client type) + client_info(request)
   db/
     base.py             DeclarativeBase (naming convention), EntityMixin, JSONType
     session.py          async engine + session factory
     models.py           imports all models (for Alembic and tests)
   modules/<module>/
     router.py  schemas.py  service.py  repository.py  models.py
+    (services also has forms.py: booking-form format + validate_answers, and services-seed.json)
   workers/
     celery_app.py  tasks.py
 migrations/             Alembic (versions/0001_core_and_identity_tables.py, ...)
@@ -147,7 +149,7 @@ flowchart TD
 - A **customer** (individual, business, government, NGO/donor) has contacts, **sites**, and **assets**
   (tanks, wells, pipelines, treatment units). Service history is kept per asset.
 - A **service** is configuration: name (EN/AM), category, recurring flag, a versioned **form schema** (JSONB)
-  and price items. Adding a service needs no code change.
+  and price items. Adding a service needs no code change. **Live** (step 4): see [services.md](services.md).
 - A **service request** stores the customer, site, service, form answers (validated against the schema version it
   was created with), `fiscal_year_id`, and a single **status**:
 

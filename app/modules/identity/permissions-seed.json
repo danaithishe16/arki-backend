@@ -4,7 +4,7 @@
   "arki.identity.role-permission.assign", "arki.identity.session.revoke", "arki.identity.audit-log.read",
   "arki.customers.customer.create", "arki.customers.customer.read", "arki.customers.customer.update",
   "arki.customers.customer.merge", "arki.customers.customer.export", "arki.customers.asset.update",
-  "arki.services.service.create", "arki.services.service.update", "arki.services.form-schema.update",
+  "arki.services.service.create", "arki.services.service.read", "arki.services.service.update", "arki.services.form-schema.update",
   "arki.services.price-list.update",
   "arki.requests.service-request.create", "arki.requests.service-request.read",
   "arki.requests.service-request.update", "arki.requests.service-request.assign", "arki.requests.job.execute",

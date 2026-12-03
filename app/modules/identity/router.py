@@ -9,6 +9,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.responses import JSONResponse
 
+from app.core.client import client_info
 from app.core.config import settings
 from app.core.deps import ACCESS_COOKIE, DB, REFRESH_COOKIE, Current, CurrentUser, read_access_token
 from app.core.errors import AppError
@@ -47,16 +48,6 @@ from app.modules.identity.schemas import (
 router = APIRouter()
 REFRESH_COOKIE_PATH = f"{settings.api_prefix}/public/auth"
 ACCESS_SECONDS = settings.access_token_minutes * 60
-
-
-def client_info(request: Request) -> service.ClientInfo:
-    """IP, user agent and client type (`X-Client-Type`: web | portal | admin | field | mobile)."""
-    client_type = request.headers.get("X-Client-Type", "web").lower()
-    return service.ClientInfo(
-        ip=request.client.host if request.client else None,
-        user_agent=request.headers.get("User-Agent"),
-        client_type=client_type if client_type in service.CLIENT_TYPES else "web",
-    )
 
 
 def _set_auth_cookies(response: Response, tokens: service.IssuedTokens) -> None:

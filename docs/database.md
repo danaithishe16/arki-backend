@@ -4,7 +4,7 @@ One database, one schema per module. Every table uses `EntityMixin`: UUID `id`, 
 `updated_at/by`, soft delete `deleted_at`. Changes only through Alembic migrations.
 Update this file in the same change as any new or altered table.
 
-**Live** means the table is created by a migration in `migrations/versions/` (currently `0001_core_and_identity_tables`). Everything else is the agreed design and does not exist yet.
+**Live** means the table is created by a migration in `migrations/versions/` (currently `0001_core_and_identity_tables` and `0002_services_tables`). Everything else is the agreed design and does not exist yet.
 
 Tables that are not business entities (permissions, links, tokens, history, audit) use a plain UUID `id` instead of `EntityMixin`. Constraint names follow the naming convention in `app/db/base.py`.
 
@@ -29,9 +29,9 @@ Tables that are not business entities (permissions, links, tokens, history, audi
 | customers | customer_contacts | customer_id, name, role, phone, email, is_primary |
 | customers | sites | customer_id, name, address, geo |
 | customers | assets | site_id, asset_type (tank/well/pipeline/treatment), attributes (JSONB), capacity, material, installed_on |
-| services | services | code, name (EN/AM), category, description, is_recurring, default_interval_days, is_active |
-| services | service_form_schemas | service_id, version, schema (JSONB), is_current |
-| services | price_items | service_id, name, unit, unit_price, vat_rate, valid_from, valid_to |
+| services | services | code (unique, permanent), category, name / short_name / summary (JSONB `{en, am}`), provides, benefits (JSONB lists), is_recurring, default_interval_days, display_order, is_active. **Live**; see [services.md](services.md) |
+| services | service_form_schemas | service_id, version (unique per service), schema (JSONB `{fields: [...]}`), is_current (one per service: partial unique index), created_by, created_at. Plain UUID id, never edited. **Live** |
+| services | price_items | service_id, name (JSONB), unit, unit_price NUMERIC(14,2) ETB, vat_rate NUMERIC(5,2) default 15.00, valid_from, valid_to, display_order, is_active. **Live** |
 | requests | service_requests | number, customer_id, site_id, service_id, form_schema_version, answers (JSONB), **status** (new/scheduled/completed/cancelled), priority, fiscal_year_id, channel (web/staff/ai), requested_date, assigned_team_id |
 | requests | request_assets | request_id, asset_id |
 | requests | request_status_history | request_id, from_status, to_status, actor_id, note, at |
