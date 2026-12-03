@@ -410,7 +410,8 @@ def _to_public(service: Service, form: ServiceFormSchema | None, prices: list[Pr
 
 
 async def public_catalogue(db: AsyncSession) -> list[PublicServiceOut]:
-    """Active services in display order, each with its current form and today's prices (3 queries)."""
+    """Active services in display order, with the current form and today's prices.
+    Four queries in total: count, services, forms, prices."""
     rows, _ = await repo.list_services(db, is_active=True)
     ids = [s.id for s in rows]
     forms = await repo.current_forms(db, ids)
