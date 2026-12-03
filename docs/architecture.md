@@ -67,6 +67,7 @@ app/
     pagination.py       Page[T] response + page/page_size params
     time.py             utcnow(), today_local() (Addis Ababa date), as_utc()
     client.py           ClientInfo (ip, user agent, client type) + client_info(request)
+    phone.py            normalize_phone(): Ethiopian numbers to +251... (E.164)
   db/
     base.py             DeclarativeBase (naming convention), EntityMixin, JSONType
     session.py          async engine + session factory
@@ -147,7 +148,8 @@ flowchart TD
 ## Customers, services and requests
 
 - A **customer** (individual, business, government, NGO/donor) has contacts, **sites**, and **assets**
-  (tanks, wells, pipelines, treatment units). Service history is kept per asset.
+  (tanks, wells, pipelines, treatment units). Service history is kept per asset. **Live** (step 5): see
+  [customers.md](customers.md).
 - A **service** is configuration: name (EN/AM), category, recurring flag, a versioned **form schema** (JSONB)
   and price items. Adding a service needs no code change. **Live** (step 4): see [services.md](services.md).
 - A **service request** stores the customer, site, service, form answers (validated against the schema version it

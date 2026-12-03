@@ -55,8 +55,9 @@ use `true` (the default) with HTTPS. Set `JWT_SECRET` to a long random value, fo
 | Core | `fiscal_years`, `audit_logs`, `number_sequences`; fiscal-year and numbering helpers; audit helper; pagination |
 | Identity | Login with lockout, refresh rotation with reuse detection, logout, sessions, `/me`, profile, password change, login history, users and roles management, permission catalogue, audit log, CLI bootstrap; see [identity.md](identity.md) |
 | Services | Catalogue CRUD, versioned booking forms with answer checking, price items with VAT, public catalogue `/public/services`, seed command; see [services.md](services.md) |
+| Customers | Customers with system codes, phone normalising, duplicate check and merge, contacts, sites, assets, CSV export and import; see [customers.md](customers.md) |
 | Website | `POST /api/v1/public/contact` (accepts the form; storing it comes with the CMS step) |
-| Plumbing | Celery app, Alembic (`0001_core_and_identity_tables`, `0002_services_tables`), Docker image |
+| Plumbing | Celery app, Alembic (`0001_core_and_identity_tables`, `0002_services_tables`, `0003_customers_tables`), Docker image |
 
 ### Check migrations against PostgreSQL
 
@@ -70,7 +71,7 @@ alembic downgrade -1 && alembic upgrade head            # the migration can be u
 ```
 
 New PostgreSQL schemas must be created at the top of the migration (`CREATE SCHEMA IF NOT EXISTS ...`), as
-`0001` does for `core` and `identity` and `0002` does for `services`.
+`0001` does for `core` and `identity` `0002` does for `services` and `0003` for `customers`.
 
 ## 3. Build order (each step: models → migration → repository → service → router → tests → docs)
 
@@ -81,7 +82,7 @@ New PostgreSQL schemas must be created at the top of the migration (`CREATE SCHE
 | 3 | ✅ `core/deps.py` checks the session and loads permissions on every request | `core/deps.py` | Done: 401 on a revoked session, 403 on a missing key |
 | 3b | Identity extras: customer sign-up, OTP login, email verification, forgot password (`auth_tokens`), MFA, enforcing `must_change_password` in the API, login rate limit | `modules/identity` | Needs notifications (step 7) for sending OTPs and links; see identity.md section 10 |
 | 4 | ✅ Services catalogue + versioned form schemas + price items | `modules/services` | Done: CRUD, form versions, answer checker, prices, public catalogue, seed, 12 tests |
-| 5 | Customers, sites, assets; duplicate check; import/export | `modules/customers` | Customer history per fiscal year returns data |
+| 5 | ✅ Customers, sites, assets; duplicate check; import/export | `modules/customers` | Done: CRUD, numbering, duplicates and merge, contacts, sites, assets, CSV, 24 tests. Customer history per fiscal year comes with step 6 (it needs requests) |
 | 6 | Service requests with simple status + history; public booking endpoint; jobs, teams, field sync | `modules/requests` | Status changes logged; technician can check in |
 | 7 | Notifications: providers, events, templates, rules, outbox, Celery sender with retry/fallback | `modules/notifications`, `workers` | `request.created` sends SMS + email via mailpit |
 | 8 | Lab: parameters, samples, results, certificates with QR + PDF | `modules/lab` | Public verify URL works |

@@ -4,7 +4,7 @@ One database, one schema per module. Every table uses `EntityMixin`: UUID `id`, 
 `updated_at/by`, soft delete `deleted_at`. Changes only through Alembic migrations.
 Update this file in the same change as any new or altered table.
 
-**Live** means the table is created by a migration in `migrations/versions/` (currently `0001_core_and_identity_tables` and `0002_services_tables`). Everything else is the agreed design and does not exist yet.
+**Live** means the table is created by a migration in `migrations/versions/` (currently `0001_core_and_identity_tables`, `0002_services_tables`, `0003_customers_tables`). Everything else is the agreed design and does not exist yet.
 
 Tables that are not business entities (permissions, links, tokens, history, audit) use a plain UUID `id` instead of `EntityMixin`. Constraint names follow the naming convention in `app/db/base.py`.
 
@@ -25,10 +25,10 @@ Tables that are not business entities (permissions, links, tokens, history, audi
 | core | fiscal_years | name (FY2026/27, unique), start_date, end_date, status (open/closed/archived). **Live**; created on first use by `app.core.fiscal.get_or_create_fiscal_year` |
 | core | audit_logs | actor_id, proxied_by, action, entity, entity_id, before (JSONB), after (JSONB), ip, at; indexes (entity, entity_id) and at. **Live**; written by `app.core.audit.record_audit` |
 | core | number_sequences | doc_type + fiscal_year_id (unique), prefix, next_value. **Live**; `app.core.fiscal.next_number` gives `REQ-2026-00001`, row-locked, restarting each fiscal year |
-| customers | customers | code, type, name, tin, phone, email, region, city, woreda, kebele, geo, preferred_channel, status, source, account_manager_id, user_id |
-| customers | customer_contacts | customer_id, name, role, phone, email, is_primary |
-| customers | sites | customer_id, name, address, geo |
-| customers | assets | site_id, asset_type (tank/well/pipeline/treatment), attributes (JSONB), capacity, material, installed_on |
+| customers | customers | code (CUS-2026-00001, unique), type (individual/business/government/ngo), name, tin (10 digits), phone (E.164 `+251...`, required), email (lowercase), region, city, subcity, woreda, kebele, address_line, preferred_channel (sms/email/phone), language (en/am), status (lead/active/inactive), source (staff/web/ai/import/referral), account_manager_id, user_id (portal login, later), notes, merged_into_id; indexes on phone, email, tin. **Live**; see [customers.md](customers.md) |
+| customers | customer_contacts | customer_id, name, role, phone, email, is_primary (one per customer). **Live** |
+| customers | sites | customer_id, name, region, city, subcity, woreda, kebele, address_line, landmark, latitude, longitude (NUMERIC 9,6), is_active. **Live** |
+| customers | assets | site_id, asset_type (overhead_tank/underground_tank/reservoir/water_well/borehole/pipeline/treatment_unit/other), name, capacity_m3, material, installed_on, attributes (JSONB), is_active. **Live** |
 | services | services | code (unique, permanent), category, name / short_name / summary (JSONB `{en, am}`), provides, benefits (JSONB lists), is_recurring, default_interval_days, display_order, is_active. **Live**; see [services.md](services.md) |
 | services | service_form_schemas | service_id, version (unique per service), schema (JSONB `{fields: [...]}`), is_current (one per service: partial unique index), created_by, created_at. Plain UUID id, never edited. **Live** |
 | services | price_items | service_id, name (JSONB), unit, unit_price NUMERIC(14,2) ETB, vat_rate NUMERIC(5,2) default 15.00, valid_from, valid_to, display_order, is_active. **Live** |

@@ -28,6 +28,7 @@ pytest
 | --- | --- |
 | [CLAUDE.md](CLAUDE.md) | Rules and conventions for working in this repo |
 | [docs/architecture.md](docs/architecture.md) | System design, code layout, modules, identity summary, fiscal years, deployment |
+| [docs/customers.md](docs/customers.md) | Customers, duplicate check and merge, contacts, sites, assets, CSV import/export |
 | [docs/services.md](docs/services.md) | Service catalogue, booking-form format and answer rules, prices and VAT, seed |
 | [docs/identity.md](docs/identity.md) | Login, sessions, tokens, permissions, roles, safety rules, passwords, audit, frontend checklist |
 | [docs/api.md](docs/api.md) | Every endpoint with permission, request/response and status (live / planned); error codes |

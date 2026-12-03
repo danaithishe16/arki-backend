@@ -136,17 +136,62 @@ default_interval_days, form_version, form: {fields} | null, prices: [{name, unit
 
 ## Customers
 
+Details and rules: [customers.md](customers.md). Phones may be sent in any common format and come back as `+251...`.
+
 | Method | Path | Permission | Status |
 | --- | --- | --- | --- |
-| GET/POST | `/customers` | `arki.customers.customer.read` / `.create` | planned |
-| GET/PUT | `/customers/{id}` | `arki.customers.customer.read` / `.update` | planned |
-| GET/POST | `/customers/{id}/sites` | `arki.customers.customer.update` | planned |
-| GET/POST | `/sites/{id}/assets` | `arki.customers.asset.update` | planned |
-| GET | `/customers/{id}/history?fiscal_year_id=` | `arki.customers.customer.read` | planned |
-| GET | `/customers/duplicates` | `arki.customers.customer.merge` | planned |
-| POST | `/customers/merge` | `arki.customers.customer.merge` | planned |
-| POST | `/customers/import` | `arki.customers.customer.create` | planned |
-| GET | `/customers/export` | `arki.customers.customer.export` | planned |
+| GET | `/customers?q=&type=&status=&region=&city=&page=&page_size=` | `arki.customers.customer.read` | live — `Page[CustomerOut]`, newest first; `q` searches name, code, phone, email, TIN |
+| POST | `/customers` | `arki.customers.customer.create` | live — 201; `CUSTOMER_DUPLICATE` (409) unless `allow_duplicate` |
+| POST | `/customers/check-duplicates` | `arki.customers.customer.read` | live — `{name?, phone?, email?, tin?}` → `[{customer, reasons[]}]` |
+| GET | `/customers/duplicates` | `arki.customers.customer.merge` | live — `[{match_on, value, customers[]}]` |
+| POST | `/customers/merge` | `arki.customers.customer.merge` | live — `{source_id, target_id}` → `{target, moved_contacts, moved_sites}` |
+| GET | `/customers/export?(list filters)` | `arki.customers.customer.export` | live — CSV file download |
+| POST | `/customers/import?dry_run=true` | `arki.customers.customer.create` | live — multipart `file` (CSV) → `{dry_run, created, skipped_duplicates, errors[{row, message}]}` |
+| GET | `/customers/{id}` | `arki.customers.customer.read` | live |
+| PUT | `/customers/{id}` | `arki.customers.customer.update` | live — send only changed fields |
+| GET | `/customers/{id}/contacts` | `arki.customers.customer.read` | live — primary first |
+| POST | `/customers/{id}/contacts` | `arki.customers.customer.update` | live — 201 |
+| PUT/DELETE | `/customers/{id}/contacts/{contact_id}` | `arki.customers.customer.update` | live — DELETE 204 (soft delete) |
+| GET | `/customers/{id}/sites` | `arki.customers.customer.read` | live |
+| POST | `/customers/{id}/sites` | `arki.customers.customer.update` | live — 201 |
+| GET/PUT | `/sites/{site_id}` | read / `arki.customers.customer.update` | live |
+| GET | `/sites/{site_id}/assets` | `arki.customers.customer.read` | live |
+| POST | `/sites/{site_id}/assets` | `arki.customers.asset.update` | live — 201 |
+| PUT | `/sites/{site_id}/assets/{asset_id}` | `arki.customers.asset.update` | live |
+| GET | `/customers/{id}/history?fiscal_year_id=` | `arki.customers.customer.read` | planned (step 6) |
+
+**CustomerCreate**:
+
+```json
+{
+  "type": "business",
+  "name": "Bole Heights Condominium",
+  "phone": "0911 22 33 44",
+  "email": "facility@boleheights.et",
+  "tin": "0012345678",
+  "region": "Addis Ababa", "city": "Addis Ababa", "subcity": "Bole", "woreda": "03", "kebele": null,
+  "address_line": "Near Edna Mall",
+  "preferred_channel": "sms",
+  "language": "en",
+  "status": "active",
+  "source": "staff",
+  "account_manager_id": null,
+  "notes": null,
+  "allow_duplicate": false
+}
+```
+
+`type`: `individual`, `business`, `government`, `ngo`. `status`: `lead`, `active`, `inactive`. `source`: `staff`,
+`web`, `ai`, `import`, `referral`. `preferred_channel`: `sms`, `email` (needs `email`), `phone`. `tin`: 10 digits.
+
+**CustomerOut** = those fields (normalised) plus `id`, `code`, `user_id`, `created_at`, `updated_at`.
+
+**ContactCreate**: `{name, role?, phone?, email?, is_primary}` (phone or email required).
+**SiteCreate**: `{name, region?, city?, subcity?, woreda?, kebele?, address_line?, landmark?, latitude?, longitude?}`
+(coordinates both or neither). **SiteOut** adds `id`, `customer_id`, `is_active`.
+**AssetCreate**: `{asset_type, name, capacity_m3?, material?, installed_on?, attributes: {}}`. `asset_type`:
+`overhead_tank`, `underground_tank`, `reservoir`, `water_well`, `borehole`, `pipeline`, `treatment_unit`, `other`.
+**AssetOut** adds `id`, `site_id`, `is_active`.
 
 ## Service requests and field jobs
 
@@ -257,10 +302,15 @@ Every error body is `{"code": "...", "message": "...", "details": {...}}`.
 | 409 | `SYSTEM_ROLE` | Renaming, deleting or editing a system role (Super Admin) |
 | 409 | `LAST_SUPER_ADMIN` | The change would leave no active Super Admin |
 | 409 | `CANNOT_CHANGE_SELF` | Deactivating or deleting your own account |
+| 409 | `CUSTOMER_DUPLICATE` | Phone, email or TIN already belongs to another customer; `details.matches[] = {customer, reasons}` |
+| 409 | `MERGE_BOTH_HAVE_LOGINS` | Merging two customers that each have a portal login |
 | 409 | `SERVICE_CODE_EXISTS` | A service with this `code` already exists |
 | 422 | `VALIDATION_ERROR` | Invalid request body or query; `details.errors[] = {field, message, type}` |
 | 422 | `PASSWORD_POLICY` | Weak password; `details.rules[]` lists the rules broken |
 | 422 | `PASSWORD_REUSED` | The password is one of the last 5 used |
+| 413 | `IMPORT_TOO_LARGE` | CSV larger than 2 MB or more than 5,000 rows |
+| 422 | `IMPORT_INVALID_FILE` | CSV is not UTF-8 or its header is wrong; `details.missing`, `details.unknown`, `details.allowed` |
+| 422 | `MERGE_SAME_CUSTOMER` | `source_id` equals `target_id` |
 | 422 | `FORM_INVALID` | Booking-form answers are wrong; `details.errors[] = {field, message}` (all problems at once) |
 | 422 | `UNKNOWN_PERMISSION` | Unknown or deprecated permission keys; `details.permissions` |
 | 423 | `ACCOUNT_LOCKED` | Locked after 5 failed attempts; `details.locked_until` |
