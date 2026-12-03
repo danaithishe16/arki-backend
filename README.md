@@ -9,6 +9,18 @@ are live and tested. Everything else is scaffolded; see the build order in [docs
 
 ## Quick start
 
+With `make` (Windows: `choco install make`; it uses `.venv` directly, no need to activate it):
+
+```bash
+copy .env.example .env                 # set POSTGRES_PORT/DATABASE_URL to 5433 if 5432 is taken
+make venv install setup                # virtualenv, packages, database, migrations, permissions, services
+make superadmin email=you@example.com first=First last=Last
+make run                               # http://localhost:8000/api/v1/docs
+make help                              # every command
+```
+
+Without `make`:
+
 ```bash
 python -m venv .venv && .venv\Scripts\activate
 pip install -e ".[dev]"

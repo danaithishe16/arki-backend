@@ -55,6 +55,9 @@ The website lives in a separate repo (`arki-frontend`) and calls this API over H
 
 ## Commands
 
+`make help` lists the short versions (`make run`, `make test`, `make check`, `make migration m="..."`,
+`make migrate`, `make migrate-check`, `make migrate-redo`, `make seed`). The underlying commands:
+
 ```bash
 python -m venv .venv && .venv/Scripts/activate   # Windows (Linux/macOS: source .venv/bin/activate)
 pip install -e ".[dev]"

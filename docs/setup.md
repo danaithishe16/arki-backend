@@ -61,17 +61,28 @@ use `true` (the default) with HTTPS. Set `JWT_SECRET` to a long random value, fo
 
 ### Check migrations against PostgreSQL
 
-Unit tests use SQLite. After changing models, check the real database too:
+Unit tests use SQLite. After changing models, make the migration yourself and check it on the real database:
 
 ```bash
-alembic revision --autogenerate -m "describe change"   # then review the file in migrations/versions/
-alembic upgrade head
-alembic check                  # "No new upgrade operations detected" = models and DB match
-alembic downgrade -1 && alembic upgrade head            # the migration can be undone and redone
+make migration m="add invoices table"   # = alembic upgrade head + alembic revision --autogenerate -m "..."
+                                         # writes migrations/versions/0004_add_invoices_table.py
+make migrate                             # alembic upgrade head
+make migrate-check                       # "No new upgrade operations detected" = models and DB match
+make migrate-redo                        # downgrade -1 then upgrade head: downgrade() works
 ```
 
-New PostgreSQL schemas must be created at the top of the migration (`CREATE SCHEMA IF NOT EXISTS ...`), as
-`0001` does for `core` and `identity` `0002` does for `services` and `0003` for `customers`.
+What `migrations/env.py` and `migrations/script.py.mako` do for you:
+
+- **Numbering**: the new file gets the next number (`0004`, `0005`, ...) instead of a random id.
+- **Header**: every new migration starts with the Arki logo and the checklist above.
+- **New schemas**: a table in a schema that does not exist yet gets `CREATE SCHEMA IF NOT EXISTS ...` at the top
+  of `upgrade()` and `DROP SCHEMA IF EXISTS ...` at the end of `downgrade()` (as `0001`-`0003` do by hand).
+- **Nothing changed**: no empty file is written.
+
+Always read the generated file before committing: autogenerate does not see renamed columns (it drops and adds
+them, losing data), partial-index details or data changes. Fix those by hand.
+
+Full command list: `make help`. `make` on Windows: `choco install make` (installed on this machine).
 
 ## 3. Build order (each step: models → migration → repository → service → router → tests → docs)
 
