@@ -120,7 +120,7 @@ Refresh fails with `401 SESSION_EXPIRED`, and clears the cookies, if:
 
 **Format** is `arki.<module>.<resource>.<action>`, for example `arki.identity.user.create`.
 
-**The catalogue** is `app/modules/identity/permissions-seed.json` (46 keys today).
+**The catalogue** is `app/modules/identity/permissions-seed.json` (49 keys today).
 `python -m app.cli sync-permissions` copies it into `identity.permissions`:
 - new keys are added;
 - keys removed from the file are marked `is_deprecated`, never deleted, and stop granting access at once;
@@ -207,7 +207,9 @@ Every administrative change writes a row to `core.audit_logs`, holding:
 - the IP address.
 
 Passwords and tokens are never recorded. To read the trail, use `GET /api/v1/audit-logs`
-(`arki.identity.audit-log.read`).
+(`arki.identity.audit-log.read`): filters `entity`, `entity_id`, `actor_id`, `action`, `date_from`, `date_to`
+(inclusive UTC days); each row has `actor_name` ("First Last", or null for system actions). `GET /audit-logs/filters`
+returns the distinct entities and actions for the filter drop-downs. CMS actions are listed in [cms.md](cms.md).
 
 | Action | When |
 | --- | --- |

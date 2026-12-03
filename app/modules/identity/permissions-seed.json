@@ -12,6 +12,7 @@
   "arki.finance.quotation.create", "arki.finance.invoice.approve", "arki.finance.payment.create",
   "arki.finance.fiscal-year.close",
   "arki.cms.page.update", "arki.cms.content.publish", "arki.cms.menu.update", "arki.cms.settings.update",
+  "arki.cms.message.read", "arki.cms.message.update",
   "arki.notifications.template.update", "arki.notifications.rule.update", "arki.notifications.provider.update",
   "arki.notifications.broadcast.execute",
   "arki.ai.chat.execute", "arki.ai.staff-copilot.execute", "arki.ai.knowledge.update",

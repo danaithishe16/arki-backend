@@ -1,6 +1,7 @@
 """Identity: login, lockout, sessions, refresh rotation, permissions, users, roles, guards, audit."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 from sqlalchemy import select
 
@@ -395,6 +396,8 @@ async def test_permission_catalogue(admin) -> None:
     perms = (await admin.get(f"{API}/permissions")).json()
     keys = {p["key"] for p in perms}
     assert "arki.finance.fiscal-year.close" in keys
+    assert {"arki.cms.message.read", "arki.cms.message.update"} <= keys
+    assert len(keys) == 49
     assert all(p["key"].startswith(f"arki.{p['module']}.{p['resource']}.") for p in perms)
 
 
@@ -408,3 +411,39 @@ async def test_admin_changes_are_audited(admin, db) -> None:
     assert [entry["action"] for entry in logs["items"]] == ["user.deactivate", "user.create"]
     rows = (await db.scalars(select(AuditLog))).all()
     assert all("password" not in str(r.after or {}).lower() for r in rows)
+
+
+async def test_audit_log_actor_name_and_filters(admin, db) -> None:
+    user = await _create_user(admin, "named@example.com")
+    logs = (await admin.get(f"{API}/audit-logs", params={"entity_id": user["id"]})).json()
+    assert logs["items"][0]["actor_name"] == "Super Admin"
+    db.add_all(
+        [
+            AuditLog(action="test.system", entity="zz_test", at=datetime(2026, 1, 1, 12, tzinfo=UTC)),
+            AuditLog(action="test.system", entity="zz_test", at=datetime(2026, 1, 3, 23, 59, tzinfo=UTC)),
+            AuditLog(
+                action="test.ghost", entity="zz_test", at=datetime(2026, 1, 5, tzinfo=UTC), actor_id=uuid4()
+            ),
+        ]
+    )
+    await db.commit()
+    rows = (await admin.get(f"{API}/audit-logs", params={"entity": "zz_test"})).json()["items"]
+    assert [r["actor_name"] for r in rows] == [None, None, None]  # unknown actor, no actor
+
+    async def days(**params) -> list[str]:
+        res = await admin.get(f"{API}/audit-logs", params={"entity": "zz_test", **params})
+        assert res.status_code == 200, res.text
+        return [r["at"][:10] for r in res.json()["items"]]
+
+    assert await days(date_from="2026-01-02", date_to="2026-01-03") == ["2026-01-03"]
+    assert await days(date_from="2026-01-03") == ["2026-01-05", "2026-01-03"]
+    assert await days(date_to="2026-01-01") == ["2026-01-01"]
+    assert (await admin.get(f"{API}/audit-logs", params={"date_from": "soon"})).status_code == 422
+
+    filters = (await admin.get(f"{API}/audit-logs/filters")).json()
+    assert "zz_test" in filters["entities"] and "user" in filters["entities"]
+    assert filters["entities"] == sorted(filters["entities"])
+    assert {"test.ghost", "test.system", "user.create"} <= set(filters["actions"])
+    assert filters["actions"] == sorted(filters["actions"])
+    async with make_client() as anonymous:
+        assert (await anonymous.get(f"{API}/audit-logs/filters")).status_code == 401

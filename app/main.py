@@ -1,7 +1,10 @@
 """Arki platform API: one FastAPI application (modular monolith)."""
 
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
 from app.core.errors import register_error_handlers
@@ -52,6 +55,10 @@ def create_app() -> FastAPI:
 
     for router in ROUTERS:
         app.include_router(router, prefix=settings.api_prefix)
+
+    # CMS media library: uploaded images, public, outside the API prefix (docs/cms.md "Media").
+    Path(settings.media_dir).mkdir(parents=True, exist_ok=True)
+    app.mount("/media", StaticFiles(directory=settings.media_dir), name="media")
     return app
 
 

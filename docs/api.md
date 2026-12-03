@@ -76,7 +76,8 @@ When you implement or change an endpoint, update this file in the same change.
 | POST | `/roles/{id}/permissions/remove` | `arki.identity.role-permission.assign` | **live** | `{keys[]}`. Error: `SYSTEM_ROLE` |
 | POST | `/roles/{id}/users/assign` | `arki.identity.role-permission.assign` | **live** | `{user_ids[]}`. Error: `PRIVILEGE_ESCALATION` |
 | GET | `/permissions` | `arki.identity.role.read` | **live** | Catalogue `[{key, module, resource, action, description, is_deprecated}]`; add `?include_deprecated=true` to include deprecated keys |
-| GET | `/audit-logs` | `arki.identity.audit-log.read` | **live** | Paged. Filters: `entity`, `entity_id`, `actor_id`, `action` → `{items:[{id, actor_id, action, entity, entity_id, before, after, ip, at}], ...}` |
+| GET | `/audit-logs` | `arki.identity.audit-log.read` | **live** | Paged, newest first. Filters: `entity`, `entity_id`, `actor_id`, `action`, `date_from`, `date_to` (dates, inclusive, UTC days of `at`) → `{items:[{id, actor_id, actor_name, action, entity, entity_id, before, after, ip, at}], ...}`; `actor_name` is "First Last" or null |
+| GET | `/audit-logs/filters` | `arki.identity.audit-log.read` | **live** | → `{entities:[...], actions:[...]}` distinct values, sorted (for filter drop-downs) |
 | POST | `/auth/proxy-login`, `/auth/return-to-account` | Super Admin only | planned | |
 
 ## Services (catalogue)
@@ -234,15 +235,41 @@ Details and rules: [customers.md](customers.md). Phones may be sent in any commo
 
 ## CMS and public website
 
+Rules: [cms.md](cms.md). Section keys: `site`, `hero`, `services`, `about`, `advantages`, `process`, `gallery`,
+`contact`, `footer` (unknown key → `NOT_FOUND` 404). `*_name` fields are "First Last" of a staff user, or null.
+
+- `SectionOut` = `{key, draft, published|null, version, has_draft_changes, published_at|null, published_by_name|null, updated_at, updated_by_name|null}`
+- `MediaOut` = `{id, url, original_name, content_type, size, alt|null, created_at}`; `url` is `/media/<file_name>`
+- `MessageOut` = `{id, name, email, phone|null, subject|null, message, status, created_at, read_at|null, read_by_name|null}`
+
 | Method | Path | Permission | Status |
 | --- | --- | --- | --- |
-| POST | `/public/contact` | public | **live** — body `{name, email, phone, subject, message}` (same fields as the website form) → `202 {"status":"received"}` |
+| GET | `/public/site-content` | public | **live** — `{"sections": {key: published content}}`, only published sections. `Cache-Control: public, max-age=60` |
+| POST | `/public/contact` | public | **live** — body `{name, email, phone?, subject?, message, website?}` (same fields as the website form; `website` is a hidden honeypot) → `202 {"status":"received"}`, stored in the contact inbox. Error: `TOO_MANY_MESSAGES` 429 (5 per IP per 10 minutes) |
+| GET | `/media/{file_name}` (no `/api/v1` prefix) | public | **live** — uploaded image files |
+| GET | `/cms/sections` | `arki.cms.page.update` | **live** — `[SectionOut]`, saved sections only |
+| GET | `/cms/sections/{key}` | `arki.cms.page.update` | **live** — `SectionOut`; 404 if never saved |
+| PUT | `/cms/sections/{key}` | `arki.cms.page.update` | **live** — `{"content": {...}}` → `SectionOut` (draft saved). Error: `VALIDATION_ERROR` 422, fields like `content.items.0.title` |
+| POST | `/cms/sections/{key}/publish` | `arki.cms.content.publish` | **live** — → `SectionOut` (version + 1). Errors: `NOT_FOUND` 404, `NOTHING_TO_PUBLISH` 409 |
+| POST | `/cms/sections/{key}/discard` | `arki.cms.page.update` | **live** — → `204`; draft = published, or the section is removed if never published |
+| GET | `/cms/sections/{key}/versions` | `arki.cms.page.update` | **live** — `[{version, content, published_at, published_by_name}]`, newest first, max 30 |
+| POST | `/cms/sections/{key}/versions/{version}/restore` | `arki.cms.page.update` | **live** — draft = that version → `SectionOut`; 404 if the version does not exist |
+| GET | `/cms/preview` | `arki.cms.page.update` | **live** — `{"sections": {key: draft}}` for every saved section |
+| GET | `/cms/media` | `arki.cms.page.update` | **live** — paged `MediaOut`, newest first |
+| POST | `/cms/media` | `arki.cms.page.update` | **live** — multipart `file` + optional `alt` → `201 MediaOut`. Errors: `MEDIA_TOO_LARGE` 413, `MEDIA_TYPE` 422 |
+| PUT | `/cms/media/{id}` | `arki.cms.page.update` | **live** — `{alt}` → `MediaOut` |
+| DELETE | `/cms/media/{id}` | `arki.cms.page.update` | **live** — → `204`. Error: `MEDIA_IN_USE` 409 (`details.sections`) |
+| GET | `/cms/messages` | `arki.cms.message.read` | **live** — paged `MessageOut`, newest first. Filters: `status` (new, read, archived), `q` (name, email, subject, message) |
+| GET | `/cms/messages/counts` | `arki.cms.message.read` | **live** — `{new, read, archived}` |
+| GET | `/cms/messages/{id}` | `arki.cms.message.read` | **live** — `MessageOut` |
+| PUT | `/cms/messages/{id}` | `arki.cms.message.update` | **live** — `{status}` → `MessageOut`; the first move to read / archived sets `read_at`, `read_by` |
+| DELETE | `/cms/messages/{id}` | `arki.cms.message.update` | **live** — soft delete → `204` |
 | GET | `/public/pages/{slug}`, `/public/menus`, `/public/settings` | public | planned |
 | GET/POST/PUT | `/cms/pages`, `/cms/pages/{id}` | `arki.cms.page.update` | planned |
 | GET | `/cms/pages/{id}/versions` | `arki.cms.page.update` | planned |
 | POST | `/cms/pages/{id}/publish` | `arki.cms.content.publish` | planned |
 | CRUD | `/cms/menus` | `arki.cms.menu.update` | planned |
-| CRUD | `/cms/media`, `/cms/posts`, `/cms/faqs`, `/cms/testimonials`, `/cms/partners`, `/cms/team` | `arki.cms.page.update` | planned |
+| CRUD | `/cms/posts`, `/cms/faqs`, `/cms/testimonials`, `/cms/partners`, `/cms/team` | `arki.cms.page.update` | planned |
 | GET/PUT | `/cms/settings` | `arki.cms.settings.update` | planned |
 
 ## Notifications
@@ -305,15 +332,20 @@ Every error body is `{"code": "...", "message": "...", "details": {...}}`.
 | 409 | `CUSTOMER_DUPLICATE` | Phone, email or TIN already belongs to another customer; `details.matches[] = {customer, reasons}` |
 | 409 | `MERGE_BOTH_HAVE_LOGINS` | Merging two customers that each have a portal login |
 | 409 | `SERVICE_CODE_EXISTS` | A service with this `code` already exists |
+| 409 | `NOTHING_TO_PUBLISH` | Publishing a CMS section whose draft is already published |
+| 409 | `MEDIA_IN_USE` | Deleting an image that a section's draft or published content uses; `details.sections` |
 | 422 | `VALIDATION_ERROR` | Invalid request body or query; `details.errors[] = {field, message, type}` |
 | 422 | `PASSWORD_POLICY` | Weak password; `details.rules[]` lists the rules broken |
 | 422 | `PASSWORD_REUSED` | The password is one of the last 5 used |
 | 413 | `IMPORT_TOO_LARGE` | CSV larger than 2 MB or more than 5,000 rows |
+| 413 | `MEDIA_TOO_LARGE` | Uploaded image larger than `MEDIA_MAX_BYTES` (5 MB); `details.max_bytes` |
+| 422 | `MEDIA_TYPE` | Uploaded file is not a PNG, JPEG or WebP image (checked by its first bytes) |
 | 422 | `IMPORT_INVALID_FILE` | CSV is not UTF-8 or its header is wrong; `details.missing`, `details.unknown`, `details.allowed` |
 | 422 | `MERGE_SAME_CUSTOMER` | `source_id` equals `target_id` |
 | 422 | `FORM_INVALID` | Booking-form answers are wrong; `details.errors[] = {field, message}` (all problems at once) |
 | 422 | `UNKNOWN_PERMISSION` | Unknown or deprecated permission keys; `details.permissions` |
 | 423 | `ACCOUNT_LOCKED` | Locked after 5 failed attempts; `details.locked_until` |
+| 429 | `TOO_MANY_MESSAGES` | More than 5 contact-form messages from one IP in 10 minutes |
 | 429 | `RATE_LIMITED` | Planned |
 
 ## Permission catalogue

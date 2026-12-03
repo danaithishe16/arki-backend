@@ -46,8 +46,11 @@ Tables that are not business entities (permissions, links, tokens, history, audi
 | finance | quotations, quotation_lines | number, request_id, fiscal_year_id, status, total, vat, valid_until |
 | finance | invoices, invoice_lines | number, customer_id, fiscal_year_id, status, total, due_date |
 | finance | payments | invoice_id, method, reference, amount, paid_at |
-| cms | pages, page_versions, sections | slug, locale, title, status, seo (JSONB), published_at · section: page_id, type, order, content (JSONB) |
-| cms | menus, menu_items, media, site_settings, posts, testimonials, partners, team_members, faqs, form_submissions | website content; `form_submissions` stores `/public/contact` messages |
+| cms | site_sections | **live** · key (unique: site, hero, services, about, advantages, process, gallery, contact, footer), draft (JSONB), published (JSONB, null = never published), version (number of publishes, 0 = never), published_at, published_by |
+| cms | section_versions | **live** · section_key + version (unique together), content (JSONB), published_at, published_by — one row per publish |
+| cms | media | **live** · file_name (unique: uuid hex + extension; the file is in `MEDIA_DIR`), original_name, content_type (png / jpeg / webp), size (bytes), alt |
+| cms | form_submissions | **live** · name, email, phone, subject, message, status (new / read / archived), ip, read_at, read_by; indexes (status) and (ip, created_at) — `/public/contact` messages |
+| cms | pages, page_versions, menus, menu_items, site_settings, posts, testimonials, partners, team_members, faqs | planned website content |
 | notify | providers | channel, provider, credentials (encrypted, key_version), sender, base_url, callback_url, max_retries, is_primary, is_active |
 | notify | events | key, module, description, placeholders |
 | notify | templates | key, channel, locale, version, subject, body, placeholders, is_default, is_active |

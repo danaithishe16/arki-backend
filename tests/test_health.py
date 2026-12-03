@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from app.main import app
+from tests.conftest import API
 
 client = TestClient(app)
 
@@ -9,7 +10,8 @@ def test_health() -> None:
     assert client.get("/health").json() == {"status": "ok"}
 
 
-def test_contact_form_accepts_website_payload() -> None:
+async def test_contact_form_accepts_website_payload(client) -> None:
+    """Uses the SQLite test database (the message is stored); see test_cms.py for the inbox."""
     payload = {
         "name": "Abebe",
         "email": "abebe@example.com",
@@ -17,7 +19,7 @@ def test_contact_form_accepts_website_payload() -> None:
         "subject": "Tank cleaning",
         "message": "Please call me.",
     }
-    res = client.post("/api/v1/public/contact", json=payload)
+    res = await client.post(f"{API}/public/contact", json=payload)
     assert res.status_code == 202
 
 

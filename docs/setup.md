@@ -20,7 +20,7 @@ pip install -e ".[dev]"
 copy .env.example .env             # Linux/macOS: cp .env.example .env   — then edit values (see below)
 docker compose up -d               # postgres, redis :6379, minio :9000/:9001, mailpit :8025
 alembic upgrade head               # create the tables
-python -m app.cli sync-permissions # load the permission catalogue + Super Admin role
+python -m app.cli sync-permissions # load the permission catalogue (49 keys) + Super Admin role
 python -m app.cli seed-services    # the 4 website services with their booking forms (safe to re-run)
 python -m app.cli create-superadmin --email you@example.com --first-name First --last-name Last
                                    # prompts for the password (8+ chars, a letter and a digit)
@@ -56,8 +56,8 @@ use `true` (the default) with HTTPS. Set `JWT_SECRET` to a long random value, fo
 | Identity | Login with lockout, refresh rotation with reuse detection, logout, sessions, `/me`, profile, password change, login history, users and roles management, permission catalogue, audit log, CLI bootstrap; see [identity.md](identity.md) |
 | Services | Catalogue CRUD, versioned booking forms with answer checking, price items with VAT, public catalogue `/public/services`, seed command; see [services.md](services.md) |
 | Customers | Customers with system codes, phone normalising, duplicate check and merge, contacts, sites, assets, CSV export and import; see [customers.md](customers.md) |
-| Website | `POST /api/v1/public/contact` (accepts the form; storing it comes with the CMS step) |
-| Plumbing | Celery app, Alembic (`0001_core_and_identity_tables`, `0002_services_tables`, `0003_customers_tables`), Docker image |
+| CMS | Website sections with draft / publish / versions, preview, public `/public/site-content`, media library served at `/media`, contact form stored in an inbox with honeypot and rate limit; see [cms.md](cms.md) |
+| Plumbing | Celery app, Alembic (`0001_core_and_identity_tables`, `0002_services_tables`, `0003_customers_tables`, `0004_cms_tables`), Docker image |
 
 ### Check migrations against PostgreSQL
 
@@ -98,7 +98,7 @@ Full command list: `make help`. `make` on Windows: `choco install make` (install
 | 7 | Notifications: providers, events, templates, rules, outbox, Celery sender with retry/fallback | `modules/notifications`, `workers` | `request.created` sends SMS + email via mailpit |
 | 8 | Lab: parameters, samples, results, certificates with QR + PDF | `modules/lab` | Public verify URL works |
 | 9 | Finance: quotations, invoices, payments, fiscal-year close | `modules/finance` | Year close makes records read-only |
-| 10 | CMS: pages/sections/menus/media/settings + `form_submissions` for contact | `modules/cms` | Website content served from API |
+| 10 | ✅ CMS (first part): website sections with draft/publish/versions, media library, contact inbox (`form_submissions`). Pages, menus, settings later | `modules/cms` | Done: website content served from `/public/site-content`, 15 tests; see [cms.md](cms.md) |
 | 11 | AI: knowledge base (pgvector), chat with SSE, permission-scoped tools | `modules/ai` | Website assistant answers from FAQ with sources |
 | 12 | Reports and dashboards | `modules/reports` | Dashboard by fiscal year |
 | 13 | Hardening: rate limits, Sentry, CI pipeline, backups, pen test | repo-wide | Checklist in architecture.md met |

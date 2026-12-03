@@ -5,9 +5,12 @@ PostgreSQL schemas (`identity`, `core`, ...) are mapped to SQLite's default sche
 """
 
 import os
+import tempfile
 
 os.environ["COOKIE_SECURE"] = "false"  # the test client talks plain http
 os.environ["JWT_SECRET"] = "test-secret-not-for-production-0123456789"
+# Uploaded media goes to a temp folder, never into the repository (tests override it again per test).
+os.environ["MEDIA_DIR"] = tempfile.mkdtemp(prefix="arki-media-")
 
 from collections.abc import AsyncIterator  # noqa: E402
 

@@ -4,6 +4,7 @@ Routers only translate HTTP <-> service calls: read cookies/headers, call the se
 map models to response schemas. Every non-public route has `require_permission(...)` or `Current`.
 """
 
+from datetime import date
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
@@ -21,6 +22,7 @@ from app.modules.identity import repository as repo
 from app.modules.identity import service
 from app.modules.identity.schemas import (
     AdminPasswordReset,
+    AuditLogFilters,
     AuditLogOut,
     LoginHistoryOut,
     LoginRequest,
@@ -475,6 +477,8 @@ async def list_audit_logs(
     entity_id: str | None = None,
     actor_id: UUID | None = None,
     action: str | None = None,
+    date_from: date | None = Query(None, description="From this day (UTC), inclusive"),
+    date_to: date | None = Query(None, description="Up to the end of this day (UTC), inclusive"),
 ) -> Page:
     rows, total = await repo.list_audit_logs(
         db,
@@ -482,15 +486,30 @@ async def list_audit_logs(
         entity_id=entity_id,
         actor_id=actor_id,
         action=action,
+        date_from=date_from,
+        date_to=date_to,
         offset=paging.offset,
         limit=paging.page_size,
     )
+    names = await repo.user_names(db, (r.actor_id for r in rows))
     return Page(
-        items=[AuditLogOut.model_validate(r) for r in rows],
+        items=[
+            AuditLogOut.model_validate(r).model_copy(update={"actor_name": names.get(r.actor_id)})
+            for r in rows
+        ],
         total=total,
         page=paging.page,
         page_size=paging.page_size,
     )
+
+
+@permissions.get("/audit-logs/filters", response_model=AuditLogFilters, tags=["Audit"])
+async def audit_log_filters(
+    db: DB, _: CurrentUser = Depends(require_permission("arki.identity.audit-log.read"))
+) -> AuditLogFilters:
+    """Distinct entities and actions in the audit trail, sorted, for the filter drop-downs."""
+    entities, actions = await repo.audit_filter_values(db)
+    return AuditLogFilters(entities=entities, actions=actions)
 
 
 for sub in (auth, me, users, roles, permissions):

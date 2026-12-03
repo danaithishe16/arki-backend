@@ -196,6 +196,14 @@ class AuditLogOut(BaseModel):
     after: dict[str, Any] | None
     ip: str | None
     at: datetime
+    actor_name: str | None = None  # "First Last" of the actor; null for system actions or unknown users
+
+
+class AuditLogFilters(BaseModel):
+    """Values for the audit-log filter drop-downs."""
+
+    entities: list[str]
+    actions: list[str]
 
 
 # --- mappers -------------------------------------------------------------------------------------------

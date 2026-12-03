@@ -1,6 +1,7 @@
 """Database access for Identity. Only this layer builds SQLAlchemy queries; nothing here commits."""
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
+from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 
 from sqlalchemy import func, or_, select, update
@@ -280,9 +281,12 @@ async def list_audit_logs(
     entity_id: str | None,
     actor_id: UUID | None,
     action: str | None,
+    date_from: date | None = None,
+    date_to: date | None = None,
     offset: int,
     limit: int,
 ) -> tuple[Sequence[AuditLog], int]:
+    """Newest first. `date_from` / `date_to` are inclusive UTC days of `at`."""
     stmt = select(AuditLog)
     if entity:
         stmt = stmt.where(AuditLog.entity == entity)
@@ -292,6 +296,26 @@ async def list_audit_logs(
         stmt = stmt.where(AuditLog.actor_id == actor_id)
     if action:
         stmt = stmt.where(AuditLog.action == action)
+    if date_from is not None:
+        stmt = stmt.where(AuditLog.at >= datetime.combine(date_from, time.min, tzinfo=UTC))
+    if date_to is not None:
+        stmt = stmt.where(AuditLog.at < datetime.combine(date_to + timedelta(days=1), time.min, tzinfo=UTC))
     total = await db.scalar(select(func.count()).select_from(stmt.subquery()))
     rows = (await db.scalars(stmt.order_by(AuditLog.at.desc()).offset(offset).limit(limit))).all()
     return rows, total or 0
+
+
+async def audit_filter_values(db: AsyncSession) -> tuple[list[str], list[str]]:
+    """Distinct `entity` and `action` values of the audit trail, sorted."""
+    entities = (await db.scalars(select(AuditLog.entity).distinct().order_by(AuditLog.entity))).all()
+    actions = (await db.scalars(select(AuditLog.action).distinct().order_by(AuditLog.action))).all()
+    return list(entities), list(actions)
+
+
+async def user_names(db: AsyncSession, user_ids: Iterable[UUID | None]) -> dict[UUID, str]:
+    """Map user ids to "First Last" in one query. Deleted users keep their name; unknown ids are left out."""
+    ids = {i for i in user_ids if i is not None}
+    if not ids:
+        return {}
+    rows = await db.execute(select(User.id, User.first_name, User.last_name).where(User.id.in_(ids)))
+    return {r.id: f"{r.first_name} {r.last_name}".strip() for r in rows}

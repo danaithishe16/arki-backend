@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     # Auth cookies are sent over HTTPS only. Set COOKIE_SECURE=false for local http://localhost.
     cookie_secure: bool = True
 
+    # Uploaded website images (CMS media library), served at /media. Max upload size in bytes.
+    media_dir: str = "media"
+    media_max_bytes: int = 5_000_000
+
     anthropic_api_key: str = ""
     ai_model: str = "claude-sonnet-5-5"
 
