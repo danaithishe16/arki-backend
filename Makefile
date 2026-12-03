@@ -51,6 +51,7 @@ help: ## Show this list
 	$(info   superadmin email=you@x.com first=First last=Last   create the first admin)
 	$(info)
 	$(info   test / lint / format / check   tests, ruff lint, ruff format, all checks before a commit)
+	@cd .
 
 # --- environment ---------------------------------------------------------------------------------------
 
