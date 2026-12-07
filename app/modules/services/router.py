@@ -78,7 +78,7 @@ async def list_services(
     db: DB,
     _: CurrentUser = Depends(require_permission(READ)),
     paging: PageParams = Depends(page_params),
-    q: str | None = Query(None, description="Search code or name"),
+    q: str | None = Query(None, description="Search code, name or short name (English or Amharic)"),
     category: Category | None = None,
     is_active: bool | None = None,
 ) -> Page:

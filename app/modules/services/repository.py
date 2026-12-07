@@ -31,9 +31,15 @@ async def list_services(
 ) -> tuple[Sequence[Service], int]:
     stmt = select(Service).where(Service.deleted_at.is_(None))
     if q:
-        # The JSON name is searched as text, so English and Amharic names both match.
+        # The JSON names are searched as text, so English and Amharic names both match.
         like = f"%{q.strip()}%"
-        stmt = stmt.where(or_(Service.code.ilike(like), cast(Service.name, Text).ilike(like)))
+        stmt = stmt.where(
+            or_(
+                Service.code.ilike(like),
+                cast(Service.name, Text).ilike(like),
+                cast(Service.short_name, Text).ilike(like),
+            )
+        )
     if category:
         stmt = stmt.where(Service.category == category)
     if is_active is not None:

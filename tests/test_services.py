@@ -154,6 +154,10 @@ async def test_service_crud_and_audit(admin, db) -> None:
 
     listing = (await admin.get(f"{API}/services", params={"q": "tank"})).json()
     assert listing["total"] == 1
+    # the short name (shown in the console list) is searched too
+    await admin.put(f"{API}/services/{sid}", json={"short_name": {"en": "Hygiene check"}})
+    assert (await admin.get(f"{API}/services", params={"q": "hygiene"})).json()["total"] == 1
+    assert (await admin.get(f"{API}/services", params={"q": "nothing-like-this"})).json()["total"] == 0
 
     res = await admin.post(f"{API}/services/{sid}/deactivate")
     assert res.json()["is_active"] is False

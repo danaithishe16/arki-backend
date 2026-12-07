@@ -88,7 +88,7 @@ Details, form format and rules: [services.md](services.md). Money is a decimal *
 | --- | --- | --- | --- |
 | GET | `/public/services` | public | live — active services, current form, today's prices |
 | GET | `/public/services/{code}` | public | live — 404 if unknown or inactive |
-| GET | `/services?q=&category=&is_active=&page=&page_size=` | `arki.services.service.read` | live — `Page[ServiceOut]` |
+| GET | `/services?q=&category=&is_active=&page=&page_size=` | `arki.services.service.read` | live — `Page[ServiceOut]`; `q` searches code, name and short name (English or Amharic) |
 | POST | `/services` | `arki.services.service.create` | live — 201; `SERVICE_CODE_EXISTS` (409) |
 | GET | `/services/{id}` | `arki.services.service.read` | live |
 | PUT | `/services/{id}` | `arki.services.service.update` | live — send only changed fields; `code` cannot change |
