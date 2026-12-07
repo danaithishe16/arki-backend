@@ -2,12 +2,13 @@
 status moves, assignment, notes and timeline, edits, permissions."""
 
 from datetime import date, timedelta
+from uuid import UUID
 
 import pytest
 from sqlalchemy import select
 
 from app.core.models import AuditLog
-from app.modules.customers.models import Customer
+from app.modules.customers.models import Customer, Site
 from app.modules.requests.models import RequestEvent, ServiceRequest
 from tests.conftest import API, login, make_client
 
@@ -430,6 +431,28 @@ async def test_update_and_closed(admin, db) -> None:
     res = await admin.put(url, json={"priority": "normal"})
     assert res.status_code == 409 and res.json()["code"] == "REQUEST_CLOSED"
     assert (await db.scalars(select(AuditLog.action))).all().count("service_request.update") == 2
+
+
+async def test_update_keeps_site_that_moved_in_a_merge(admin, db) -> None:
+    """After a customer merge the site belongs to the merge target but the request keeps the old customer:
+    sending the same site again (the edit drawer always does) must not block other changes."""
+    service = await _service(admin)
+    customer = await _customer(admin)
+    other = await _customer(admin, name="Merge Target", phone="0933445566")
+    site = (await admin.post(f"{API}/customers/{customer['id']}/sites", json={"name": "Home"})).json()
+    req = await _request(admin, customer, service, site_id=site["id"])
+    moved = await db.get(Site, UUID(site["id"]))
+    moved.customer_id = UUID(other["id"])
+    await db.commit()
+
+    url = f"{API}/service-requests/{req['id']}"
+    res = await admin.put(url, json={"site_id": site["id"], "priority": "urgent"})
+    assert res.status_code == 200, res.text
+    assert res.json()["priority"] == "urgent"
+    # choosing a site of another customer is still refused
+    third = (await admin.post(f"{API}/customers/{other['id']}/sites", json={"name": "HQ"})).json()
+    res = await admin.put(url, json={"site_id": third["id"]})
+    assert res.status_code == 422 and res.json()["details"]["errors"][0]["field"] == "site_id"
 
 
 # --- permissions ---------------------------------------------------------------------------------------

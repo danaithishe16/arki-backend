@@ -447,7 +447,9 @@ async def update_request(
         raise Conflict("REQUEST_CLOSED", f"A {req.status} request cannot be edited", {"status": req.status})
     sent = data.model_dump(exclude_unset=True)
     changes = {k: v for k, v in sent.items() if v is not None or k in UPDATE_NULLABLE}
-    if changes.get("site_id") is not None:
+    # Only a NEW site is checked: after a customer merge the request keeps the old customer while its
+    # sites moved to the merge target, and re-sending the current site must not block other edits.
+    if changes.get("site_id") is not None and changes["site_id"] != req.site_id:
         await _check_site(db, req.customer_id, changes["site_id"])
     if "answers" in changes:
         changes["answers"], _ = await _check_answers(
