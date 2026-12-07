@@ -196,15 +196,28 @@ Details and rules: [customers.md](customers.md). Phones may be sent in any commo
 
 ## Service requests and field jobs
 
+Rules, the status table and the booking flow: [requests.md](requests.md). `*_name` fields are "First Last" of a
+staff user, or null.
+
+- `RequestListItem` = `{id, number, status, priority, channel, created_at, requested_date, scheduled_date, customer: {id, code, name, phone}, service: {id, code, short_name: {en, am?}}, assigned: {id, name} | null}`
+- `RequestOut` = `{id, number, status, priority, channel, created_at, updated_at, requested_date, scheduled_date, completed_at, cancel_reason, notes, contact_name, contact_phone, contact_email, answers, form_version, form: {fields: [...]} | null (the form version the request used), customer: {id, code, name, phone, email, status}, site: {id, name, city, subcity, woreda, address_line, landmark} | null, service: {id, code, name, short_name}, assigned: {id, name} | null, created_by_name}`
+- `TimelineEvent` = `{id, kind (created/status/assigned/note/updated), from_status, to_status, note, data, actor_id, actor_name, at}`
+- `status`: `new`, `scheduled`, `completed`, `cancelled` · `priority`: `normal`, `urgent` · `channel`: `web`, `staff`, `phone`
+
 | Method | Path | Permission | Status |
 | --- | --- | --- | --- |
-| POST | `/public/service-requests` | public (creates lead customer) | planned |
-| GET/POST | `/service-requests` | `arki.requests.service-request.read` / `.create` | planned |
-| GET/PUT | `/service-requests/{id}` | `arki.requests.service-request.read` / `.update` | planned |
-| POST | `/service-requests/{id}/status` | `arki.requests.service-request.update` | planned — body `{status: new\|scheduled\|completed\|cancelled, note}` |
-| POST | `/service-requests/{id}/assign` | `arki.requests.service-request.assign` | planned |
+| POST | `/public/service-requests` | public (creates lead customer) | **live** — `{service_code, name (1-200), phone, email?, answers: {}, language?: en\|am, website? (honeypot)}` → `202 {number, status:"new"}`. Finds the customer by phone or creates a `lead` (source `web`). A filled honeypot gets a normal-looking answer and nothing is saved. Errors: `TOO_MANY_REQUESTS` 429 (5 per IP per 10 minutes), `NOT_FOUND` 404 (unknown or switched-off service), `VALIDATION_ERROR` 422 (field `phone`), `FORM_INVALID` 422 (`details.errors[] = {field, message}`; field `_form` when answers are sent for a service without a form) |
+| GET | `/service-requests?q=&status=&service_id=&customer_id=&assigned_to=&mine=&fiscal_year_id=&page=&page_size=` | `arki.requests.service-request.read` | **live** — `Page[RequestListItem]`, newest first. `q` searches number, customer name and code, contact and customer phone. `mine=true` = assigned to me; `assigned_to=none` = unassigned |
+| GET | `/service-requests/counts?mine=` | `arki.requests.service-request.read` | **live** — `{new, scheduled, completed, cancelled}` |
+| GET | `/service-requests/assignees` | `arki.requests.service-request.assign` | **live** — `[{id, name}]` active staff users by name, for the "Assign to" picker |
+| POST | `/service-requests` | `arki.requests.service-request.create` | **live** — `{customer_id, site_id?, service_id, answers: {}, priority: normal, channel: staff\|phone, requested_date?, notes? (≤5000), assigned_to?}` → `201 RequestOut`. `assigned_to` also needs `.assign` (else 403). Errors: `NOT_FOUND` 404 (customer, service), `SERVICE_INACTIVE` 409, `VALIDATION_ERROR` 422 (`site_id` not the customer's, `assigned_to` not an active staff user), `FORM_INVALID` 422 |
+| GET | `/service-requests/{id}` | `arki.requests.service-request.read` | **live** — `RequestOut` |
+| PUT | `/service-requests/{id}` | `arki.requests.service-request.update` | **live** — any of `{site_id, priority, requested_date, notes, answers}` → `RequestOut`; answers checked against the request's own form version; timeline event `updated` with `data.fields`. Errors: `REQUEST_CLOSED` 409 (completed or cancelled), `VALIDATION_ERROR` 422 (`site_id`), `FORM_INVALID` 422 |
+| POST | `/service-requests/{id}/status` | `arki.requests.service-request.update` | **live** — `{status, note? (≤2000), scheduled_date?}` → `RequestOut`. Errors: `INVALID_STATUS_CHANGE` 409 (`details.from`, `to`, `allowed[]`), `VALIDATION_ERROR` 422 (`scheduled_date` when scheduling, `note` when cancelling) |
+| POST | `/service-requests/{id}/assign` | `arki.requests.service-request.assign` | **live** — `{user_id: uuid \| null}` → `RequestOut`; null unassigns. Error: `VALIDATION_ERROR` 422 (`user_id` not an active staff user) |
+| POST | `/service-requests/{id}/notes` | `arki.requests.service-request.update` | **live** — `{note (1-2000)}` → `201 TimelineEvent` |
+| GET | `/service-requests/{id}/timeline` | `arki.requests.service-request.read` | **live** — `[TimelineEvent]`, oldest first |
 | GET/POST | `/service-requests/{id}/attachments` | `arki.requests.service-request.update` | planned |
-| GET | `/service-requests/{id}/timeline` | `arki.requests.service-request.read` | planned |
 | GET | `/jobs` (list / calendar) | `arki.requests.service-request.read` | planned |
 | POST | `/jobs/{id}/check-in`, `/check-out`, `/checklist`, `/photos`, `/signature` | `arki.requests.job.execute` | planned |
 | GET/POST/PUT | `/teams` | `arki.requests.service-request.assign` | planned |
@@ -334,6 +347,9 @@ Every error body is `{"code": "...", "message": "...", "details": {...}}`.
 | 409 | `SERVICE_CODE_EXISTS` | A service with this `code` already exists |
 | 409 | `NOTHING_TO_PUBLISH` | Publishing a CMS section whose draft is already published |
 | 409 | `MEDIA_IN_USE` | Deleting an image that a section's draft or published content uses; `details.sections` |
+| 409 | `SERVICE_INACTIVE` | Creating a service request for a switched-off service |
+| 409 | `INVALID_STATUS_CHANGE` | A status move the rules do not allow; `details.from`, `details.to`, `details.allowed[]` |
+| 409 | `REQUEST_CLOSED` | Editing a completed or cancelled service request |
 | 422 | `VALIDATION_ERROR` | Invalid request body or query; `details.errors[] = {field, message, type}` |
 | 422 | `PASSWORD_POLICY` | Weak password; `details.rules[]` lists the rules broken |
 | 422 | `PASSWORD_REUSED` | The password is one of the last 5 used |
@@ -346,6 +362,7 @@ Every error body is `{"code": "...", "message": "...", "details": {...}}`.
 | 422 | `UNKNOWN_PERMISSION` | Unknown or deprecated permission keys; `details.permissions` |
 | 423 | `ACCOUNT_LOCKED` | Locked after 5 failed attempts; `details.locked_until` |
 | 429 | `TOO_MANY_MESSAGES` | More than 5 contact-form messages from one IP in 10 minutes |
+| 429 | `TOO_MANY_REQUESTS` | More than 5 website bookings (`/public/service-requests`) from one IP in 10 minutes |
 | 429 | `RATE_LIMITED` | Planned |
 
 ## Permission catalogue

@@ -180,6 +180,32 @@ async def create_customer(
     return customer
 
 
+async def find_by_phone(db: AsyncSession, phone: str) -> Customer | None:
+    """The first live customer with this (normalised) phone, or None."""
+    matches = await repo.find_matches(db, phone=phone, limit=1)
+    return matches[0] if matches else None
+
+
+async def create_web_lead(db: AsyncSession, data: CustomerCreate, client: ClientInfo | None) -> Customer:
+    """Create a customer from a website booking: no signed-in user and no duplicate question (the caller
+    has already looked the phone up). Same numbering and audit row as `create_customer`, but does not
+    commit, so the booking and its new customer are saved together."""
+    code = await next_number(db, "customer", "CUS", today_local())
+    customer = _new_customer(data, code, None)
+    db.add(customer)
+    await db.flush()
+    await _audit(
+        db,
+        None,
+        client,
+        "customer.create",
+        "customer",
+        customer.id,
+        after=_snapshot(customer, CUSTOMER_AUDIT),
+    )
+    return customer
+
+
 async def update_customer(
     db: AsyncSession, actor: CurrentUser, customer_id: UUID, data: CustomerUpdate, client: ClientInfo
 ) -> Customer:

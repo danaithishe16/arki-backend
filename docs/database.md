@@ -4,7 +4,7 @@ One database, one schema per module. Every table uses `EntityMixin`: UUID `id`, 
 `updated_at/by`, soft delete `deleted_at`. Changes only through Alembic migrations.
 Update this file in the same change as any new or altered table.
 
-**Live** means the table is created by a migration in `migrations/versions/` (currently `0001_core_and_identity_tables`, `0002_services_tables`, `0003_customers_tables`). Everything else is the agreed design and does not exist yet.
+**Live** means the table is created by a migration in `migrations/versions/` (currently `0001_core_and_identity_tables`, `0002_services_tables`, `0003_customers_tables`, `0004_cms_tables`, `0005_requests_tables`). Everything else is the agreed design and does not exist yet.
 
 Tables that are not business entities (permissions, links, tokens, history, audit) use a plain UUID `id` instead of `EntityMixin`. Constraint names follow the naming convention in `app/db/base.py`.
 
@@ -32,9 +32,10 @@ Tables that are not business entities (permissions, links, tokens, history, audi
 | services | services | code (unique, permanent), category, name / short_name / summary (JSONB `{en, am}`), provides, benefits (JSONB lists), is_recurring, default_interval_days, display_order, is_active. **Live**; see [services.md](services.md) |
 | services | service_form_schemas | service_id, version (unique per service), schema (JSONB `{fields: [...]}`), is_current (one per service: partial unique index), created_by, created_at. Plain UUID id, never edited. **Live** |
 | services | price_items | service_id, name (JSONB), unit, unit_price NUMERIC(14,2) ETB, vat_rate NUMERIC(5,2) default 15.00, valid_from, valid_to, display_order, is_active. **Live** |
-| requests | service_requests | number, customer_id, site_id, service_id, form_schema_version, answers (JSONB), **status** (new/scheduled/completed/cancelled), priority, fiscal_year_id, channel (web/staff/ai), requested_date, assigned_team_id |
-| requests | request_assets | request_id, asset_id |
-| requests | request_status_history | request_id, from_status, to_status, actor_id, note, at |
+| requests | service_requests | **live** · number (REQ-2026-00001, unique), fiscal_year_id (FK core.fiscal_years, from the creation date), customer_id (FK customers.customers), site_id (FK customers.sites, nullable, must be the customer's), service_id (FK services.services), form_version (null = no form), answers (JSONB), **status** (new/scheduled/completed/cancelled), priority (normal/urgent), channel (web/staff/phone), requested_date, scheduled_date, assigned_to (FK identity.users, nullable), contact_name, contact_phone, contact_email (as typed in a web booking), notes (internal), cancel_reason, completed_at, ip (web bookings, for the rate limit); indexes status, customer_id, service_id, assigned_to, created_at, (ip, created_at). See [requests.md](requests.md) |
+| requests | request_events | **live** · request_id (FK, cascade), kind (created/status/assigned/note/updated), from_status, to_status, note, data (JSONB, e.g. `{"scheduled_date"}`, `{"user_id", "name"}`, `{"fields": [...]}`), actor_id (FK identity.users; null for website bookings), at; index (request_id, at). Plain UUID id; append-only (the timeline) |
+| requests | request_assets | request_id, asset_id. Planned |
+| requests | assigned_team_id on service_requests | Planned with teams (today a request is assigned to one staff user) |
 | requests | jobs | request_id, team_id, scheduled_start, scheduled_end, check_in_at/geo, check_out_at, status, checklist (JSONB), signature_url |
 | requests | teams, team_members | team: name, vehicle · member: team_id, user_id, role |
 | requests | attachments | owner_type, owner_id, file_key, kind (before/after/doc), uploaded_by |

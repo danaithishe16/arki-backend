@@ -57,7 +57,8 @@ use `true` (the default) with HTTPS. Set `JWT_SECRET` to a long random value, fo
 | Services | Catalogue CRUD, versioned booking forms with answer checking, price items with VAT, public catalogue `/public/services`, seed command; see [services.md](services.md) |
 | Customers | Customers with system codes, phone normalising, duplicate check and merge, contacts, sites, assets, CSV export and import; see [customers.md](customers.md) |
 | CMS | Website sections with draft / publish / versions, preview, public `/public/site-content`, media library served at `/media`, contact form stored in an inbox with honeypot and rate limit; see [cms.md](cms.md) |
-| Plumbing | Celery app, Alembic (`0001_core_and_identity_tables`, `0002_services_tables`, `0003_customers_tables`, `0004_cms_tables`), Docker image |
+| Service requests | Website booking `/public/service-requests` (lead customer, honeypot, rate limit), staff create / list / counts / edit, status moves new → scheduled → completed or cancelled, assignment to a staff user, notes and timeline; see [requests.md](requests.md) |
+| Plumbing | Celery app, Alembic (`0001_core_and_identity_tables`, `0002_services_tables`, `0003_customers_tables`, `0004_cms_tables`, `0005_requests_tables`), Docker image |
 
 ### Check migrations against PostgreSQL
 
@@ -94,7 +95,7 @@ Full command list: `make help`. `make` on Windows: `choco install make` (install
 | 3b | Identity extras: customer sign-up, OTP login, email verification, forgot password (`auth_tokens`), MFA, enforcing `must_change_password` in the API, login rate limit | `modules/identity` | Needs notifications (step 7) for sending OTPs and links; see identity.md section 10 |
 | 4 | ✅ Services catalogue + versioned form schemas + price items | `modules/services` | Done: CRUD, form versions, answer checker, prices, public catalogue, seed, 12 tests |
 | 5 | ✅ Customers, sites, assets; duplicate check; import/export | `modules/customers` | Done: CRUD, numbering, duplicates and merge, contacts, sites, assets, CSV, 24 tests. Customer history per fiscal year comes with step 6 (it needs requests) |
-| 6 | Service requests with simple status + history; public booking endpoint; jobs, teams, field sync | `modules/requests` | Status changes logged; technician can check in |
+| 6 | Service requests with simple status + history; public booking endpoint; jobs, teams, field sync | `modules/requests` | First part done: requests, status, assignment, timeline, website booking, 15 tests. Next: teams, jobs (technician check-in), attachments, recurrence, customer history |
 | 7 | Notifications: providers, events, templates, rules, outbox, Celery sender with retry/fallback | `modules/notifications`, `workers` | `request.created` sends SMS + email via mailpit |
 | 8 | Lab: parameters, samples, results, certificates with QR + PDF | `modules/lab` | Public verify URL works |
 | 9 | Finance: quotations, invoices, payments, fiscal-year close | `modules/finance` | Year close makes records read-only |
